@@ -447,7 +447,9 @@ def send_message(
                  no + or spaces) is treated as a phone number; a bare number that is really a LID's
                  digits is refused with a 400 rather than sent to whoever owns that phone number.
         message: The message text to send
-        mentioned_jids: Optional list of JIDs to mention in the message (e.g. ["123456789@s.whatsapp.net"])
+        mentioned_jids: Optional list of JIDs to mention. Usually not needed: write "@" plus the digits of
+                 the person's JID in the message (phone or @lid, as shown by `list_messages`) and it is
+                 tagged automatically. "@Name" is not tagged.
         quoted_message_id: Optional ID of a message to quote or reply to
         idempotency_key: Optional dedupe key; a fresh random key per call when omitted (see above)
         quoted_chat_jid: Optional chat the quoted message lives in, when it is not the recipient's chat

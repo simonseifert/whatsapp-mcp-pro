@@ -204,13 +204,12 @@ func bareMentions(raw []string) []string {
 	return out
 }
 
-// applyForwarded marks a message as forwarded (the "Forwarded" label) by
-// setting IsForwarded and ForwardingScore 1 on its ContextInfo, creating the
-// ContextInfo when the message has none. A plain Conversation has nowhere to
-// carry one, so it becomes an ExtendedTextMessage.
-func applyForwarded(msg *waE2E.Message) {
+// ensureContextInfo returns the message's ContextInfo, creating it when there
+// is none; nil for a kind that cannot carry one. A plain Conversation has
+// nowhere to put it, so it becomes an ExtendedTextMessage.
+func ensureContextInfo(msg *waE2E.Message) *waE2E.ContextInfo {
 	if msg == nil {
-		return
+		return nil
 	}
 	if msg.Conversation != nil {
 		msg.ExtendedTextMessage = &waE2E.ExtendedTextMessage{Text: msg.Conversation}
@@ -231,13 +230,32 @@ func applyForwarded(msg *waE2E.Message) {
 	case msg.StickerMessage != nil:
 		ci = &msg.StickerMessage.ContextInfo
 	default:
-		return
+		return nil
 	}
 	if *ci == nil {
 		*ci = &waE2E.ContextInfo{}
 	}
-	(*ci).IsForwarded = proto.Bool(true)
-	(*ci).ForwardingScore = proto.Uint32(1)
+	return *ci
+}
+
+// applyForwarded marks a message as forwarded (the "Forwarded" label) by
+// setting IsForwarded and ForwardingScore 1 on its ContextInfo.
+func applyForwarded(msg *waE2E.Message) {
+	if ci := ensureContextInfo(msg); ci != nil {
+		ci.IsForwarded = proto.Bool(true)
+		ci.ForwardingScore = proto.Uint32(1)
+	}
+}
+
+// applyMentions tags jids in a text message or media caption, keeping whatever
+// the ContextInfo already holds. Without jids the message is left untouched.
+func applyMentions(msg *waE2E.Message, jids []string) {
+	if len(jids) == 0 {
+		return
+	}
+	if ci := ensureContextInfo(msg); ci != nil {
+		ci.MentionedJID = jids
+	}
 }
 
 // ExtractReplyContext reads quote and forward info from a message's ContextInfo.
