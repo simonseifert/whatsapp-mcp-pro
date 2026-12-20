@@ -6,6 +6,12 @@ All notable changes to this fork are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Mentions sent through the bridge now tag the person. `@digits` was always sent as a phone number, so a LID (what
+  group messages show) tagged nobody and everyone saw the raw digits. Captions and edits carry mentions too, and
+  sent mentions are stored.
+
 ### Security
 
 App and MCP audit fixes (see DECISIONS.md D24):

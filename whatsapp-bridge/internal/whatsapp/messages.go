@@ -103,22 +103,51 @@ func documentFileName(mediaPath string) string {
 	return filepath.Base(strings.ReplaceAll(mediaPath, "\\", "/"))
 }
 
-// extractMentionsFromText detects @number mentions in text and returns WhatsApp JIDs
-func extractMentionsFromText(text string) []string {
-	matches := mentionPattern.FindAllStringSubmatch(text, -1)
-	if len(matches) == 0 {
-		return nil
+// resolveMentions builds ContextInfo.MentionedJID for an outgoing message: the
+// caller's explicit JIDs first, then every @digits in the text. Bare digits can
+// be a phone number or a LID (stored group messages name people by LID, so that
+// is what callers copy); tagging a LID as a phone number names an account that
+// does not exist and recipients see the raw digits. isKnownLID settles it.
+func resolveMentions(text string, explicit []string, isKnownLID func(user string) bool) []string {
+	resolve := func(user string) types.JID {
+		if isKnownLID != nil && isKnownLID(user) {
+			return types.JID{User: user, Server: types.HiddenUserServer}
+		}
+		return types.JID{User: user, Server: types.DefaultUserServer}
 	}
-	seen := make(map[string]bool)
-	var jids []string
-	for _, m := range matches {
-		jid := m[1] + "@s.whatsapp.net"
-		if !seen[jid] {
-			seen[jid] = true
-			jids = append(jids, jid)
+	var out []string
+	seen := map[string]bool{}  // full JIDs
+	named := map[string]bool{} // user parts given explicitly, server already settled
+	add := func(jid types.JID) {
+		if s := jid.String(); !seen[s] {
+			seen[s] = true
+			out = append(out, s)
 		}
 	}
-	return jids
+	for _, raw := range explicit {
+		raw = strings.TrimPrefix(strings.TrimSpace(raw), "+")
+		var jid types.JID
+		if isDigits(raw) {
+			jid = resolve(raw)
+		} else {
+			parsed, err := types.ParseJID(raw)
+			if err != nil || parsed.User == "" || parsed.Server == "" {
+				continue
+			}
+			jid = parsed.ToNonAD()
+			if jid.Server == types.DefaultUserServer {
+				jid = resolve(jid.User)
+			}
+		}
+		named[jid.User] = true
+		add(jid)
+	}
+	for _, m := range mentionPattern.FindAllStringSubmatch(text, -1) {
+		if !named[m[1]] {
+			add(resolve(m[1]))
+		}
+	}
+	return out
 }
 
 // defaultMediaDirs are the directories media may be read from when
@@ -628,21 +657,7 @@ func (c *Client) sendWithOptions(ctx context.Context, messageStore *database.Mes
 			}
 		}
 	} else {
-		// Collect mentions: explicit + auto-detected from @number patterns
-		var mentions []string
-		mentions = append(mentions, opts.MentionedJIDs...)
-		mentions = append(mentions, extractMentionsFromText(message)...)
-
-		if len(mentions) > 0 {
-			msg.ExtendedTextMessage = &waE2E.ExtendedTextMessage{
-				Text: proto.String(message),
-				ContextInfo: &waE2E.ContextInfo{
-					MentionedJID: mentions,
-				},
-			}
-		} else {
-			msg.Conversation = proto.String(message)
-		}
+		msg.Conversation = proto.String(message)
 	}
 
 	// Attach the quote resolved above.
@@ -675,6 +690,11 @@ func (c *Client) sendWithOptions(ctx context.Context, messageStore *database.Mes
 				msg.Conversation = nil
 			}
 		}
+	}
+
+	// Text and captions alike; a voice note has no visible text to mention in.
+	if msg.AudioMessage == nil {
+		applyMentions(msg, resolveMentions(message, opts.MentionedJIDs, c.knownLIDFunc(messageStore)))
 	}
 
 	if opts.Forwarded {
@@ -731,6 +751,10 @@ func (c *Client) sendWithOptions(ctx context.Context, messageStore *database.Mes
 		fileEncSHA256,
 		fileLength,
 	)
+
+	if err := messageStore.StoreMentionedJIDs(sendResp.ID, recipientJID.String(), ExtractReplyContext(msg).MentionedJIDs); err != nil {
+		c.logger.Warnf("Failed to store mentions for %s: %v", sendResp.ID, err)
+	}
 
 	return bridgeTypes.SendResult{
 		Success:   true,
@@ -856,6 +880,8 @@ func (c *Client) EditMessage(chatJID, messageID, newContent string) (string, err
 	newMsg := &waE2E.Message{
 		Conversation: proto.String(newContent),
 	}
+	// An edit replaces the whole message, so it has to carry its mentions again.
+	applyMentions(newMsg, resolveMentions(newContent, nil, c.knownLIDFunc(nil)))
 	msg := c.BuildEdit(chat, msgID, newMsg)
 
 	if c.antiban.Enabled() {
