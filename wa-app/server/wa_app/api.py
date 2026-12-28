@@ -63,15 +63,7 @@ def routes(
     def start_session(request: Request) -> Response:
         token = auth.new_session(conn, request.headers.get("user-agent"))
         response = JSONResponse({"ok": True})
-        response.set_cookie(
-            auth.cookie_name(settings.secure_cookies),
-            token,
-            max_age=auth.SESSION_SECONDS,
-            httponly=True,
-            secure=settings.secure_cookies,
-            samesite="strict",
-            path="/",
-        )
+        auth.set_session_cookie(response, token, secure=settings.secure_cookies)
         if settings.secure_cookies:  # an old login's cookie is superseded: drop it
             _drop_cookie(response, auth.COOKIE_LEGACY)
         return response

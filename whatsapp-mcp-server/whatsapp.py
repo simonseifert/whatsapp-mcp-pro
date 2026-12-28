@@ -1647,7 +1647,7 @@ def download_media(message_id: str, chat_jid: str, no_phone_retry: bool = False)
                 if path and not os.path.isabs(path):
                     bridge_root = os.path.dirname(os.path.dirname(MESSAGES_DB_PATH))
                     path = os.path.join(bridge_root, path)
-                logger.info(f"Media downloaded successfully: {path}")
+                logger.info("Media of message %s downloaded", message_id)
                 return path
             else:
                 logger.error(f"Download failed: {result.get('message', 'Unknown error')}")
@@ -1660,7 +1660,7 @@ def download_media(message_id: str, chat_jid: str, no_phone_retry: bool = False)
         logger.error(f"Request error: {str(e)}")
         return None
     except json.JSONDecodeError:
-        logger.error(f"Error parsing response: {response.text}")
+        logger.error("Download of message %s failed: the bridge's answer is not JSON", message_id)
         return None
     except Exception as e:
         logger.error(f"Unexpected error: {str(e)}")

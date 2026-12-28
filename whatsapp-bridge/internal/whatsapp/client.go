@@ -28,6 +28,7 @@ import (
 	"whatsapp-bridge/internal/antiban"
 	"whatsapp-bridge/internal/config"
 	"whatsapp-bridge/internal/database"
+	"whatsapp-bridge/internal/logsafe"
 	"whatsapp-bridge/internal/security"
 	localTypes "whatsapp-bridge/internal/types"
 )
@@ -99,7 +100,7 @@ func NewClient(logger waLog.Logger) (*Client, error) {
 // Configures history sync limits and creates/opens the session database.
 func NewClientWithConfig(logger waLog.Logger, cfg *config.Config) (*Client, error) {
 	// Create database connection for storing session data
-	dbLog := waLog.Stdout("Database", "INFO", true)
+	dbLog := logsafe.Wrap(waLog.Stdout("Database", "INFO", true))
 
 	// Create directory for database if it doesn't exist
 	if err := security.MkdirPrivate("store"); err != nil {

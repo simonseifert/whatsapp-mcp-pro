@@ -6,6 +6,28 @@ All notable changes to this fork are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upstream sync and health pass (2026-12-29)
+
+Reviewed FelixIsaac/whatsapp-mcp-extended up to 71bef7a (27 commits).
+
+- whatsmeow 20261222190848 (was 20261017175727). WhatsApp refuses clients that are too old with a 405 "client
+  outdated", so a stale library can stop the bridge from connecting at all.
+- The bridge and MCP logs no longer hold names, file names, webhook paths or trigger values, and phone numbers and
+  chat ids are cut to their last four digits (`internal/logsafe`, ported from upstream #141). Logs written before this
+  update still hold them.
+- The bridge API answers 503 when no `API_KEY` is configured instead of letting the request through.
+  `DISABLE_AUTH_CHECK=true` stays the only opt-out.
+- With `TRUST_PROXY_HEADERS=true` the client address is the right-most `X-Forwarded-For` hop. The first one is chosen
+  by the caller.
+- Status stories are not auto-downloaded any more. They stay fetchable through `/api/download`.
+- wa-app: a login lasts 30 days from the last use, not from the login, so a device in daily use keeps its session and
+  its notifications.
+- Dependency updates for published advisories: filelock, transformers, setuptools and opentelemetry-api (MCP server);
+  cross-spawn, zod and minimatch (web build tools only). Pillow's CVE-2026-137940 has no fixed release; wa-app does
+  not use ImageMath or open TIFF files, which it needs.
+- Already covered here before upstream had it: timestamped webhook signatures, a media size cap, MCP host allowlist.
+  Not taken: media retention (`MEDIA_RETENTION_DAYS`) and the Docker shared folder.
+
 ### Fixed
 
 - Mentions sent through the bridge now tag the person. `@digits` was always sent as a phone number, so a LID (what

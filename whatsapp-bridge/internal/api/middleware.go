@@ -43,7 +43,12 @@ func clientIP(r *http.Request) string {
 	// front of the bridge.
 	if os.Getenv("TRUST_PROXY_HEADERS") == "true" {
 		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			ip = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+			// The right-most hop is the one our own proxy appended. Everything to
+			// its left came in with the request, so the caller chose it.
+			hops := strings.Split(forwarded, ",")
+			if last := strings.TrimSpace(hops[len(hops)-1]); last != "" {
+				ip = last
+			}
 		}
 	}
 	if host, _, err := net.SplitHostPort(ip); err == nil {
@@ -103,9 +108,10 @@ func AuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 
 		expectedKey := os.Getenv("API_KEY")
 
-		// Skip auth if no API_KEY is configured (dev mode)
+		// No key configured: refuse. main.go exits without one, but a request must
+		// not pass on that check alone. DISABLE_AUTH_CHECK is the only way to run open.
 		if expectedKey == "" {
-			next(w, r)
+			http.Error(w, "API_KEY is not configured", http.StatusServiceUnavailable)
 			return
 		}
 

@@ -13,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import live
+from . import appdb, live
 from .tokens import token_hash
 
 # Secure, Path=/, no Domain. `__Host-` stops subdomains and plain-http pages from setting it. It does NOT isolate
@@ -23,7 +23,8 @@ COOKIE_HOST = "__Host-wa_session"
 COOKIE_LEGACY = "wa_session"  # accepted for one release so existing logins survive; the next login sets the new name
 COOKIE = COOKIE_HOST
 COOKIES = (COOKIE_HOST, COOKIE_LEGACY)
-SESSION_SECONDS = 30 * 24 * 3600
+SESSION_SECONDS = 30 * 24 * 3600  # counted from the last use: see renew_session
+RENEW_AFTER = 24 * 3600  # at most one renewal a day, so a poll does not write on every request
 MIN_PASSPHRASE = 10
 MAX_PASSPHRASE_BYTES = 1024  # argon2 hashes whatever it is given: bound the work an unauthenticated caller can ask for
 MAX_FAILURES = 5
@@ -97,6 +98,31 @@ def session_hash_valid(conn: sqlite3.Connection, hashed: str) -> bool:
     return row is not None and row[0] > time.time()
 
 
+def renew_session(conn: sqlite3.Connection, token: str) -> bool:
+    """Restart a live session's 30 days, at most once a day. True when it did and the cookie must be sent again.
+
+    Without this a device in daily use was logged out 30 days after its login, and its notifications stopped with it."""
+    now = int(time.time())
+    # Only a row that is still there and unexpired: a logout that got in first stays a logout.
+    cursor = conn.execute(
+        "UPDATE sessions SET expires_at=? WHERE token_hash=? AND expires_at>? AND expires_at<=?",
+        (now + SESSION_SECONDS, _hash_token(token), now, now + SESSION_SECONDS - RENEW_AFTER),
+    )
+    return cursor.rowcount == 1
+
+
+def set_session_cookie(response: Response, token: str, *, secure: bool) -> None:
+    response.set_cookie(
+        cookie_name(secure),
+        token,
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        secure=secure,
+        samesite="strict",
+        path="/",
+    )
+
+
 def end_session(conn: sqlite3.Connection, token: str | None) -> None:
     if token:
         conn.execute("DELETE FROM sessions WHERE token_hash=?", (_hash_token(token),))
@@ -167,10 +193,26 @@ class AuthMiddleware:
     and skips the Origin check (a bearer token is not attached by browsers on their own, so CSRF does not apply).
     With no token configured those paths answer 404, as if the feature did not exist."""
 
-    def __init__(self, app: ASGIApp, conn: sqlite3.Connection, agent_token: str | None = None) -> None:
+    def __init__(
+        self, app: ASGIApp, conn: sqlite3.Connection, agent_token: str | None = None, secure_cookies: bool = True
+    ) -> None:
         self.app = app
         self.conn = conn
         self.agent_token = agent_token
+        self.secure_cookies = secure_cookies
+
+    def _renewing_send(self, token: str, send: Send) -> Send:
+        """`send`, with the session cookie added to the response, so the browser keeps it another 30 days too."""
+        carrier = Response()
+        set_session_cookie(carrier, token, secure=self.secure_cookies)
+        cookie = next(value for name, value in carrier.raw_headers if name == b"set-cookie")
+
+        async def renewing_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", []), (b"set-cookie", cookie)]}
+            await send(message)
+
+        return renewing_send
 
     def _agent_response(self, request: Request) -> Response | None:
         """None when the caller may proceed to an agent route."""
@@ -230,7 +272,14 @@ class AuthMiddleware:
             await _error(403, "Bad origin")(scope, receive, send)
             return
         open_path = path.startswith("/api/auth/") or path == "/api/health"
-        if path.startswith("/api/") and not open_path and not session_valid(self.conn, session_token(request.cookies)):
-            await _error(401, "Not logged in")(scope, receive, send)
-            return
+        if path.startswith("/api/") and not open_path:
+            token = session_token(request.cookies)
+            with appdb.db_lock:
+                valid = token is not None and session_valid(self.conn, token)
+                renewed = valid and token is not None and renew_session(self.conn, token)
+            if not valid:
+                await _error(401, "Not logged in")(scope, receive, send)
+                return
+            if renewed and token is not None:
+                send = self._renewing_send(token, send)
         await self.app(scope, receive, send)

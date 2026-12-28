@@ -1,9 +1,11 @@
 package webhook
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
+	"regexp/syntax"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,10 +61,10 @@ func (wm *Manager) LoadWebhookConfigs() error {
 
 	// Debug logging
 	for i, config := range configs {
-		wm.logger.Infof("Webhook %d: ID=%d, Name=%s, Triggers=%d", i, config.ID, config.Name, len(config.Triggers))
+		wm.logger.Infof("Webhook %d: ID=%d, Triggers=%d", i, config.ID, len(config.Triggers))
 		for j, trigger := range config.Triggers {
-			wm.logger.Infof("  Trigger %d: type=%s, value=%s, match=%s, enabled=%t",
-				j, trigger.TriggerType, trigger.TriggerValue, trigger.MatchType, trigger.Enabled)
+			wm.logger.Infof("  Trigger %d: ID=%d, type=%s, match=%s, enabled=%t",
+				j, trigger.ID, trigger.TriggerType, trigger.MatchType, trigger.Enabled)
 		}
 	}
 
@@ -195,7 +197,13 @@ func (wm *Manager) matchesString(text, pattern, matchType string) bool {
 	case "regex":
 		matched, err := regexp.MatchString(pattern, text)
 		if err != nil {
-			wm.logger.Warnf("Invalid regex pattern '%s': %v", pattern, err)
+			// The error quotes the pattern, so log only what is wrong with it.
+			reason := "cannot be compiled"
+			var syntaxErr *syntax.Error
+			if errors.As(err, &syntaxErr) {
+				reason = syntaxErr.Code.String()
+			}
+			wm.logger.Warnf("Invalid regex pattern in a webhook trigger: %s", reason)
 			return false
 		}
 		return matched

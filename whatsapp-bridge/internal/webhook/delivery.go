@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"whatsapp-bridge/internal/database"
+	"whatsapp-bridge/internal/logsafe"
 	"whatsapp-bridge/internal/types"
 
 	waLog "go.mau.fi/whatsmeow/util/log"
@@ -145,7 +146,7 @@ func (ds *DeliveryService) Submit(config *types.WebhookConfig, payload *types.We
 		return true
 	default:
 		n := ds.dropped.Add(1)
-		ds.logger.Errorf("Webhook delivery queue full: dropped delivery of %s to webhook %q (%d dropped so far)", messageID, config.Name, n)
+		ds.logger.Errorf("Webhook delivery queue full: dropped delivery of %s to webhook %d (%d dropped so far)", messageID, config.ID, n)
 		return false
 	}
 }
@@ -191,7 +192,7 @@ func (ds *DeliveryService) DeliverWebhook(config *types.WebhookConfig, payload *
 	// Re-validate at delivery time: the URL was checked when stored, but DNS
 	// can be repointed at a private address between then and now (rebinding).
 	if err := ValidateWebhookURL(config.WebhookURL); err != nil {
-		ds.logger.Warnf("Webhook %s delivery blocked: %v", config.Name, err)
+		ds.logger.Warnf("Webhook %d delivery blocked: %v", config.ID, logsafe.Cause(err))
 		return
 	}
 
@@ -219,9 +220,9 @@ func (ds *DeliveryService) DeliverWebhook(config *types.WebhookConfig, payload *
 		if success {
 			now := time.Now()
 			log.DeliveredAt = &now
-			ds.logger.Infof("Webhook delivered successfully to %s (attempt %d)", config.WebhookURL, attempt)
+			ds.logger.Infof("Webhook %d delivered successfully to %s (attempt %d)", config.ID, logsafe.Host(config.WebhookURL), attempt)
 		} else {
-			ds.logger.Warnf("Webhook delivery failed to %s (attempt %d): status %d", config.WebhookURL, attempt, statusCode)
+			ds.logger.Warnf("Webhook %d delivery failed to %s (attempt %d): status %d", config.ID, logsafe.Host(config.WebhookURL), attempt, statusCode)
 		}
 
 		// Store log
@@ -239,14 +240,14 @@ func (ds *DeliveryService) DeliverWebhook(config *types.WebhookConfig, payload *
 		}
 	}
 
-	ds.logger.Errorf("Webhook delivery failed permanently to %s after %d attempts", config.WebhookURL, maxRetries)
+	ds.logger.Errorf("Webhook %d delivery failed permanently to %s after %d attempts", config.ID, logsafe.Host(config.WebhookURL), maxRetries)
 }
 
 // sendHTTPRequest sends the actual HTTP request
 func (ds *DeliveryService) sendHTTPRequest(config *types.WebhookConfig, payload []byte) (success bool, statusCode int, responseBody string) {
 	req, err := http.NewRequest("POST", config.WebhookURL, bytes.NewBuffer(payload))
 	if err != nil {
-		ds.logger.Errorf("Failed to create HTTP request: %v", err)
+		ds.logger.Errorf("Failed to create HTTP request: %v", logsafe.Cause(err))
 		return false, 0, err.Error()
 	}
 
@@ -270,7 +271,7 @@ func (ds *DeliveryService) sendHTTPRequest(config *types.WebhookConfig, payload 
 	// Send request
 	resp, err := ds.httpClient.Do(req)
 	if err != nil {
-		ds.logger.Errorf("HTTP request failed: %v", err)
+		ds.logger.Errorf("HTTP request failed: %v", logsafe.Cause(err))
 		return false, 0, err.Error()
 	}
 	defer func() { _ = resp.Body.Close() }()

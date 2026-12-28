@@ -14,6 +14,7 @@ import (
 	"whatsapp-bridge/internal/api"
 	"whatsapp-bridge/internal/config"
 	"whatsapp-bridge/internal/database"
+	"whatsapp-bridge/internal/logsafe"
 	localTypes "whatsapp-bridge/internal/types"
 	"whatsapp-bridge/internal/webhook"
 	"whatsapp-bridge/internal/whatsapp"
@@ -41,8 +42,8 @@ func fireConnectionEvent(wm *webhook.Manager, client *whatsapp.Client, eventType
 }
 
 func main() {
-	// Set up logger
-	logger := waLog.Stdout("Client", "INFO", true)
+	// Set up logger. See package logsafe for what may go in this log.
+	logger := logsafe.Wrap(waLog.Stdout("Client", "INFO", true))
 	logger.Infof("Starting WhatsApp client...")
 
 	// Security: Require API_KEY in production
@@ -148,7 +149,7 @@ func main() {
 				if err := messageStore.RenameChat(v.JID.String(), v.Name.Name); err != nil {
 					logger.Warnf("Failed to rename chat %s: %v", v.JID, err)
 				} else {
-					logger.Infof("Renamed chat %s to %s", v.JID, v.Name.Name)
+					logger.Infof("Renamed chat %s", v.JID)
 				}
 			}
 

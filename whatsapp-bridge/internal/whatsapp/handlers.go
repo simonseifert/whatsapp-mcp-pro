@@ -37,7 +37,7 @@ func (c *Client) GetChatName(messageStore *database.MessageStore, jid types.JID,
 	err := messageStore.GetDB().QueryRow("SELECT name FROM chats WHERE jid = ?", chatJID).Scan(&existingName)
 	if err == nil && existingName != "" && !isPhoneNumber(existingName) {
 		// Chat exists with a real name, use that
-		c.logger.Debugf("Using existing chat name for %s: %s", chatJID, existingName)
+		c.logger.Debugf("Using existing chat name for %s", chatJID)
 		return existingName
 	}
 
@@ -90,7 +90,7 @@ func (c *Client) GetChatName(messageStore *database.MessageStore, jid types.JID,
 			}
 		}
 
-		c.logger.Debugf("Using group name: %s", name)
+		c.logger.Debugf("Resolved the group name of %s", chatJID)
 	} else {
 		// This is an individual contact
 		c.logger.Infof("Getting name for contact: %s", chatJID)
@@ -118,7 +118,7 @@ func (c *Client) GetChatName(messageStore *database.MessageStore, jid types.JID,
 			}
 		}
 
-		c.logger.Debugf("Using contact name: %s", name)
+		c.logger.Debugf("Resolved the contact name of %s", chatJID)
 	}
 
 	return name
@@ -280,7 +280,7 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 	// Auto-download media while CDN URL is still fresh
 	// Not under a colliding ID: the saved file is keyed by it, and a spoofer's
 	// media must never become, or be served as, the real message's file.
-	if !idReused && mediaType != "" && (url != "" || directPath != "") {
+	if !idReused && autoDownloadChat(msg.Info.Chat) && mediaType != "" && (url != "" || directPath != "") {
 		go c.autoDownloadMedia(msg.Info.ID, chatJID, mediaType, filename, url, directPath, mediaKey, fileSHA256, fileEncSHA256, fileLength)
 	}
 
@@ -393,9 +393,6 @@ func (c *Client) HandleHistorySync(messageStore *database.MessageStore, historyS
 				if msg.Message.Message != nil {
 					mediaType, filename, url, directPath, mediaKey, fileSHA256, fileEncSHA256, fileLength = ExtractMediaInfo(msg.Message.Message)
 				}
-
-				// Log the message content for debugging
-				c.logger.Debugf("Message content: %v, Media Type: %v", content, mediaType)
 
 				// Skip messages with no content and no media
 				if content == "" && mediaType == "" {
@@ -771,6 +768,13 @@ func (c *Client) autoDownloadMedia(msgID, chatJID, mediaType, filename, rawURL, 
 		size = info.Size()
 	}
 	c.logger.Infof("auto-download: saved %s (%d bytes)", outPath, size)
+}
+
+// autoDownloadChat reports whether a chat's media is saved as it arrives. Status stories
+// are not: they expire after a day, and one busy contact list fills the disk with them.
+// They stay fetchable through /api/download.
+func autoDownloadChat(chat types.JID) bool {
+	return chat != types.StatusBroadcastJID
 }
 
 // autoDownloadRefusal says why a message's media must not be auto-downloaded,
