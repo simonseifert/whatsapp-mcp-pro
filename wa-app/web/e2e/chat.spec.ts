@@ -21,7 +21,7 @@ test('Ekipa za vikend shows every message kind', async ({ page }) => {
   // plain, edited, forwarded, deleted
   await expect(page.getByText('Tko vozi u subotu?')).toBeVisible()
   const edited = page.locator('.msg.me', { hasText: 'krećemo oko 9' })
-  await expect(edited.getByText('Edited')).toBeVisible()
+  await expect(edited.locator('.meta').getByText('Edited')).toBeVisible()
   const forwarded = page.locator('.msg', { hasText: 'Prognoza za Učku' })
   await expect(forwarded.getByText('Forwarded')).toBeVisible()
   await expect(forwarded.getByLabel('3 ☀️, including you')).toBeVisible()

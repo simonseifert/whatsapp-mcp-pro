@@ -32,20 +32,20 @@ test('header icons are neutral and the menu hangs off the kebab at the top right
   expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width)
 })
 
-test('the AI sheet has labelled 44 px switches and shows the warning', async ({ page }) => {
+test('the AI sheet has 44 px controls and shows the warning', async ({ page }) => {
   await openEkipa(page)
   await page.getByRole('button', { name: 'Chat menu' }).click()
   await page.getByRole('button', { name: 'AI drafts' }).click()
-  for (const name of ['Drafts in this chat', 'Local only']) {
-    const toggle = page.getByRole('switch', { name })
-    await expect(toggle).toBeVisible()
-    const box = await toggle.boundingBox()
-    expect(box?.height).toBeGreaterThanOrEqual(44)
-    expect(await style(toggle, 'appearance')).toBe('none')
+  for (const name of ['My reply', 'Suggestions']) {
+    const row = page.locator('.mode-row', { has: page.getByRole('radio', { name }) })
+    expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
+  const toggle = page.getByRole('switch', { name: 'Local only' })
+  await expect(toggle).toBeVisible()
+  expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  expect(await style(toggle, 'appearance')).toBe('none')
   expect(AMBER).not.toContain(await NEUTRAL_FG(page, '.sheet .iconbtn'))
-  const local = page.getByRole('switch', { name: 'Local only' })
-  await local.check()
+  await toggle.check()
   const warning = page.getByRole('alert').filter({ hasText: 'Add a local AI in Settings first' })
   await expect(warning).toBeVisible() // the sandbox has no local AI, so Local only must warn
   expect(await style(warning, 'color')).not.toBe(await NEUTRAL_FG(page, '.sheet h2'))
