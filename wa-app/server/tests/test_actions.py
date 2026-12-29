@@ -76,9 +76,10 @@ def revoke(client: TestClient, chat: str, mid: str):  # noqa: ANN201
 # --- edit ---------------------------------------------------------------------------------------------------------
 
 
-def test_edit_at_14_59_works_and_goes_to_the_bridge(logged_in, settings, bridge) -> None:  # noqa: ANN001
+def test_edit_just_inside_15_minutes_works_and_goes_to_the_bridge(logged_in, settings, bridge) -> None:  # noqa: ANN001
     calls, _ = bridge
-    mid = add_message(settings, fx.ANA, 14 * 60 + 59, from_me=True)
+    # 30 s to spare: stored times drop the fraction of a second, and a slow CI machine takes a while to ask.
+    mid = add_message(settings, fx.ANA, 14 * 60 + 30, from_me=True)
     response = edit(logged_in, fx.ANA, mid, text="  fixed  ")
     assert response.status_code == 200 and response.json() == {"ok": True}
     assert calls == [{"kind": "edit_message", "args": (fx.ANA, mid, "fixed")}]
