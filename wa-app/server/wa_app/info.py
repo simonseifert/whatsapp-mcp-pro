@@ -40,6 +40,18 @@ def _phone_jid(jid: str, directory: dict[str, dict[str, Any]]) -> str | None:
     return known if known and known.endswith(_PHONE) else None
 
 
+def _in_store(conn: sqlite3.Connection, jids: list[str]) -> set[str]:
+    """Those the store knows from a chat or a message: `store.direct_chat_for` can open them without a directory row."""
+    known: set[str] = set()
+    for chunk in store._chunks(jids):
+        marks = store._marks(chunk)
+        known.update(jid for (jid,) in conn.execute(f"SELECT jid FROM chats WHERE jid IN ({marks})", chunk))
+        known.update(
+            s for (s,) in conn.execute(f"SELECT DISTINCT sender FROM messages WHERE sender IN ({marks})", chunk)
+        )
+    return known
+
+
 def _phone(phone_jid: str | None) -> str | None:
     return f"+{store._bare(phone_jid)}" if phone_jid else None
 
@@ -78,6 +90,7 @@ def members(conn: sqlite3.Connection, jid: str, participants: list[dict[str, Any
     directory = _directory(conn, jids)
     names = store.resolve_display_names(conn, jids) if jids else {}
     own = store._own_ids(conn, store._db_dir(conn), store._forms_of(conn, jid))
+    known = directory.keys() | _in_store(conn, [j for j in jids if j.endswith(_PHONE) and j not in directory])
     rows: list[dict[str, Any]] = []
     for p in participants:
         member = str(p.get("jid") or "")
@@ -95,7 +108,7 @@ def members(conn: sqlite3.Connection, jid: str, participants: list[dict[str, Any
                 "phone": _phone(phone_jid),
                 "admin": bool(p.get("is_admin") or p.get("is_owner")),
                 "me": me,
-                "chat_jid": None if me else phone_jid if phone_jid in directory else None,
+                "chat_jid": phone_jid if phone_jid in known and not me else None,
             }
         )
     rows.sort(key=lambda r: (not r["me"], not r["admin"], store._is_number_like(r["name"]), store.fold(r["name"])))

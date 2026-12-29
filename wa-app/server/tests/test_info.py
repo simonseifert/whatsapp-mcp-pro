@@ -8,6 +8,7 @@ from wa_app import mcp_lib
 from wa_app.config import Settings
 
 PETRA = "385910000026@s.whatsapp.net"
+STRANGER = "385910000777@s.whatsapp.net"
 
 
 @pytest.fixture
@@ -18,6 +19,7 @@ def group(monkeypatch: pytest.MonkeyPatch) -> dict:
             {"jid": PETRA, "is_admin": False, "is_owner": False},
             {"jid": fx.ANA, "is_admin": False, "is_owner": False},
             {"jid": fx.TOMO_LID, "is_admin": True, "is_owner": False},
+            {"jid": STRANGER, "is_admin": False, "is_owner": False},
             {"jid": "888@lid", "is_admin": False, "is_owner": False},
             {"jid": fx.ME_LID, "is_admin": False, "is_owner": True},
         ],
@@ -51,6 +53,11 @@ def test_group_members(logged_in: TestClient, group: dict) -> None:
     assert members[fx.ANA]["name"] == "Ana Kovačević"
     assert members[fx.ANA]["chat_jid"] == fx.ANA
     assert members[fx.TOMO_LID]["chat_jid"] == fx.TOMO_PHONE
+    # Petra has no directory row but has written here, so her chat can be opened; a stranger's cannot.
+    assert members[PETRA]["chat_jid"] == PETRA
+    assert logged_in.get(f"/api/chats/{PETRA}").status_code == 200
+    assert members[STRANGER]["chat_jid"] is None
+    assert members[STRANGER]["name"] == "+385910000777"
     # Nobody we know: no invented phone number from the LID, and nothing to open.
     assert members["888@lid"]["name"] == "Unknown"
     assert members["888@lid"]["phone"] is None
