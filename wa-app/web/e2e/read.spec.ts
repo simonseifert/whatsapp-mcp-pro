@@ -40,8 +40,10 @@ test('opening a chat the phone marked unread clears its dot', async ({ page }) =
   await signIn(page)
   const row = page.locator('.row', { hasText: 'Nikola' })
   await expect(row.locator('.dot')).toBeVisible()
+  const read = page.waitForResponse((r) => r.url().includes('/read') && r.request().method() === 'POST')
   await row.locator('.name').click()
   await expect(page.locator('.msg').first()).toBeVisible()
+  expect((await read).ok()).toBe(true) // leaving earlier would cancel it
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible()
   await expect(page.locator('.row', { hasText: 'Nikola' }).locator('.dot')).toHaveCount(0)

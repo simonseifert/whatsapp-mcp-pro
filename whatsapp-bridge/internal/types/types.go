@@ -393,6 +393,14 @@ type CreatePollRequest struct {
 	IdempotencyKey string   `json:"idempotency_key,omitempty"`
 }
 
+// VotePollRequest is the body of POST /api/poll/vote. Options is the whole selection; an empty list takes the vote back.
+type VotePollRequest struct {
+	ChatJID        string   `json:"chat_jid"`
+	MessageID      string   `json:"message_id"`
+	Options        []string `json:"options"`
+	IdempotencyKey string   `json:"idempotency_key,omitempty"`
+}
+
 // Phase 4: History Sync
 
 // RequestHistoryRequest represents the request body for on-demand history request

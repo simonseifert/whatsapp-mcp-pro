@@ -248,6 +248,19 @@ export function sendReaction(jid: string, messageId: string, emoji: string, clie
   })
 }
 
+/** Sets my whole answer on a poll by option text; an empty list takes it back. */
+export function votePoll(jid: string, messageId: string, options: string[], clientKey: string): Promise<SendResult> {
+  return postOutward(`${chatPath(jid)}/messages/${encodeURIComponent(messageId)}/vote`, { options, client_key: clientKey })
+}
+
+export function createPoll(
+  jid: string,
+  poll: { question: string; options: string[]; multi: boolean },
+  clientKey: string,
+): Promise<SendResult> {
+  return postOutward(`${chatPath(jid)}/poll`, { ...poll, client_key: clientKey })
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text)

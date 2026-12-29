@@ -233,7 +233,7 @@ def test_only_text_voice_and_captioned_media_trigger(settings) -> None:
         _insert(settings, ANA, "CARD", text="[Contact: Marko]\n📞 +385910000009")
         _insert(settings, ANA, "POLL", text="[Poll: Pizza?]")
         conn = sqlite3.connect(settings.store_path / "messages.db")
-        conn.execute("INSERT INTO poll_options VALUES ('POLL', ?, 0, 'Da')", (ANA,))
+        conn.execute("INSERT INTO poll_options VALUES ('POLL', ?, 0, 'Da', 1)", (ANA,))
         conn.commit()
         conn.close()
         await feed(rig, *(_event(ANA, m) for m in ("STK", "PIC", "DOC", "CARD", "POLL")))

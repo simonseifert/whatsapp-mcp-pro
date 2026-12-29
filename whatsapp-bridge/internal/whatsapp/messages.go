@@ -1293,7 +1293,7 @@ func (c *Client) CreatePollWithOptions(ctx context.Context, messageStore *databa
 	c.antiban.AfterSend(antiban.Poll)
 
 	msgID := string(resp.ID)
-	if err := messageStore.StorePollOptions(msgID, chatJID, options); err != nil {
+	if err := messageStore.StorePollOptions(msgID, chatJID, options, selectableCount); err != nil {
 		c.logger.Warnf("Failed to store poll options for %s: %v", msgID, err)
 	}
 	var ownJID string

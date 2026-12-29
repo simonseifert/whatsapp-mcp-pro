@@ -170,6 +170,20 @@ def send_reaction(chat_jid: str, message_id: str, emoji: str, idempotency_key: s
     return whatsapp.send_reaction(chat_jid, message_id, emoji, idempotency_key=idempotency_key)
 
 
+def create_poll(chat_jid: str, question: str, options: list[str], multi: bool, idempotency_key: str) -> dict:
+    """Send a poll through the bridge (blocking HTTP: call from a worker thread)."""
+    import whatsapp
+
+    return whatsapp.create_poll(chat_jid, question, options, multi, idempotency_key)
+
+
+def vote_poll(chat_jid: str, message_id: str, options: list[str], idempotency_key: str) -> dict:
+    """Set our whole answer on a poll; an empty list takes it back (blocking HTTP: call from a worker thread)."""
+    import whatsapp
+
+    return whatsapp.vote_poll(chat_jid, message_id, options, idempotency_key)
+
+
 def edit_message(chat_jid: str, message_id: str, new_content: str) -> dict:
     """Edit one of our own sent texts. Blocking HTTP: call from a worker thread."""
     import whatsapp

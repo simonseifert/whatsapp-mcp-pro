@@ -8,6 +8,9 @@ All notable changes to this fork are recorded here. The format follows
 
 ### Added
 
+- wa-app: polls. Tap an option to vote, tap it again to take the vote back; the tally follows other people's votes
+  live. Create poll is in the chat menu (2 to 12 options, one or several answers). `POST /api/poll/vote` on the bridge
+  takes the whole selection. It is not an MCP tool: an answer in someone's poll is the user's to give.
 - wa-app: contact and group info. Tap the name at the top of a chat (or Info in its menu) for the picture, phone
   number, group description, members with admins marked, and recent photos. A member opens their chat, a photo jumps
   to its message. Only photos already stored are listed. It shows only: leaving, blocking and editing are not there.
@@ -36,6 +39,11 @@ Reviewed FelixIsaac/whatsapp-mcp-extended up to 71bef7a (27 commits).
 
 ### Fixed
 
+- Polls from other people are stored. Current WhatsApp apps send them in newer message fields (V2 to V6) and only the
+  first one was read, so every such poll was dropped and its votes showed as "never saw the original poll's options".
+  Polls that arrive through history sync keep their options too. Polls dropped earlier are not brought back by this.
+- A person who votes from two devices (LID and phone number) counts as one voter.
+- wa-app: the speed button of a voice note stays inside its bubble on a phone.
 - Mentions sent through the bridge now tag the person. `@digits` was always sent as a phone number, so a LID (what
   group messages show) tagged nobody and everyone saw the raw digits. Captions and edits carry mentions too, and
   sent mentions are stored.

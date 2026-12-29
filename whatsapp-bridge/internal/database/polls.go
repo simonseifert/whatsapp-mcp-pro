@@ -1,13 +1,18 @@
 package database
 
-import "encoding/json"
+import (
+	"database/sql"
+	"encoding/json"
+)
 
 // StorePollOptions persists the option list of a poll creation message, keyed by the poll
 // message's own ID and chat JID. This is required to resolve incoming poll votes: WhatsApp
 // only ever sends SHA-256 hashes of the selected option text, never the option text itself,
 // so decrypting a vote is only half the job — the original option names have to be known
 // locally to turn a hash back into something readable.
-func (store *MessageStore) StorePollOptions(messageID, chatJID string, options []string) error {
+//
+// selectable is how many options one person may pick, as the poll itself says; 0 means no limit.
+func (store *MessageStore) StorePollOptions(messageID, chatJID string, options []string, selectable int) error {
 	tx, err := store.db.Begin()
 	if err != nil {
 		return err
@@ -19,8 +24,8 @@ func (store *MessageStore) StorePollOptions(messageID, chatJID string, options [
 	}
 	for i, opt := range options {
 		if _, err := tx.Exec(
-			`INSERT INTO poll_options (message_id, chat_jid, option_index, option_name) VALUES (?, ?, ?, ?)`,
-			messageID, chatJID, i, opt,
+			`INSERT INTO poll_options (message_id, chat_jid, option_index, option_name, selectable_count) VALUES (?, ?, ?, ?, ?)`,
+			messageID, chatJID, i, opt, selectable,
 		); err != nil {
 			return err
 		}
@@ -50,6 +55,16 @@ func (store *MessageStore) GetPollOptions(messageID, chatJID string) ([]string, 
 		options = append(options, opt)
 	}
 	return options, rows.Err()
+}
+
+// GetPollSelectable returns how many options one person may pick on a poll; 0 means no limit, which is also the
+// answer for a poll stored before the count was.
+func (store *MessageStore) GetPollSelectable(messageID, chatJID string) (int, error) {
+	var n sql.NullInt64
+	err := store.db.QueryRow(
+		`SELECT MAX(selectable_count) FROM poll_options WHERE message_id = ? AND chat_jid = ?`, messageID, chatJID,
+	).Scan(&n)
+	return int(n.Int64), err
 }
 
 // UpsertPollCurrentVote records a voter's CURRENT selection on a poll, overwriting whatever was

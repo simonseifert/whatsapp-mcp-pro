@@ -2619,6 +2619,22 @@ def create_poll(
         return {"success": False, "chat_jid": chat_jid, "error": f"Request error: {str(e)}"}
 
 
+def vote_poll(chat_jid: str, message_id: str, options: list[str], idempotency_key: str | None = None) -> dict[str, Any]:
+    """Set our own answer on a poll. `options` is the whole selection by option text; an empty list takes it back.
+
+    Not offered as an MCP tool: an answer in someone's poll is the user's to give. wa-app calls it.
+    """
+    key = resolve_idempotency_key(idempotency_key, "vote_poll", chat_jid, message_id, json.dumps(options))
+    payload = {"chat_jid": chat_jid, "message_id": message_id, "options": options}
+    try:
+        result, meta = _send_request(f"{WHATSAPP_API_BASE_URL}/poll/vote", payload, key)
+    except requests.RequestException as e:
+        return {"success": False, "chat_jid": chat_jid, "error": f"Request error: {str(e)}"}
+    if result is None:
+        return {"chat_jid": chat_jid, "message_id": message_id, **meta}
+    return {"success": result.get("success", False), "chat_jid": chat_jid, "message_id": message_id, **meta}
+
+
 def get_poll_results(chat_jid: str, message_id: str) -> dict[str, Any]:
     """Get the current votes on a poll, plus a per-option tally.
 

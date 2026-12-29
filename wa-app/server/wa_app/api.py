@@ -679,6 +679,12 @@ def routes(
     async def message_revoke(request: Request) -> Response:
         return await message_action(request, sending.revoke_message)
 
+    async def message_vote(request: Request) -> Response:
+        return await message_action(request, sending.vote)
+
+    async def chat_poll(request: Request) -> Response:
+        return await outward(request, sending.send_poll)
+
     async def message_star(request: Request) -> Response:
         return await message_action(request, sending.star_message)
 
@@ -939,6 +945,8 @@ def routes(
         Route("/api/chats/{jid}/send", chat_send, methods=["POST"]),
         Route("/api/chats/{jid}/media", chat_media, methods=["POST"]),
         Route("/api/chats/{jid}/react", chat_react, methods=["POST"]),
+        Route("/api/chats/{jid}/poll", chat_poll, methods=["POST"]),
+        Route("/api/chats/{jid}/messages/{id}/vote", message_vote, methods=["POST"]),
         Route("/api/chats/{jid}/messages/{id}/edit", message_edit, methods=["POST"]),
         Route("/api/chats/{jid}/messages/{id}/revoke", message_revoke, methods=["POST"]),
         Route("/api/chats/{jid}/state", chat_state, methods=["POST"]),

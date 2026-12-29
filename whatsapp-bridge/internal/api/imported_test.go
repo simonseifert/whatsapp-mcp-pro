@@ -83,6 +83,8 @@ func TestImportedMessageIsNeverATarget(t *testing.T) {
 	}{
 		{"reaction", func(s *Server) http.HandlerFunc { return s.handleReaction },
 			map[string]any{"chat_jid": chat, "message_id": importedID, "emoji": "+1"}},
+		{"vote", func(s *Server) http.HandlerFunc { return s.handleVotePoll },
+			map[string]any{"chat_jid": chat, "message_id": importedID, "options": []string{"a"}}},
 		{"edit", func(s *Server) http.HandlerFunc { return s.handleEditMessage },
 			map[string]any{"chat_jid": chat, "message_id": importedID, "new_content": "x"}},
 		{"delete", func(s *Server) http.HandlerFunc { return s.handleDeleteMessage },

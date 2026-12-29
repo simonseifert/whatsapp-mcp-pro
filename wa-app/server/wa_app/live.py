@@ -292,6 +292,7 @@ class _Cursors:
     edit_id: int = 0
     deleted: _Mark = field(default_factory=_Mark)
     reacted: _Mark = field(default_factory=_Mark)
+    voted: _Mark = field(default_factory=_Mark)
     chat_state: _Mark = field(default_factory=_Mark)
     receipted: _Mark = field(default_factory=_Mark)
 
@@ -336,6 +337,16 @@ class Poller:
         return conn.execute(
             "SELECT chat_jid, message_id, sender, emoji, julianday(reacted_at) FROM message_reactions"
             " WHERE julianday(reacted_at) >= ?",
+            (since,),
+        ).fetchall()
+
+    def _votes(self, conn: sqlite3.Connection, since: float) -> list[tuple]:
+        """The vote's own time (ms) is part of the key: changes within one second, even back again, are all reported."""
+        if not self._has(conn, "poll_current_votes"):
+            return []
+        return conn.execute(
+            "SELECT chat_jid, poll_message_id, voter_jid, vote_timestamp_ms, julianday(updated_at)"
+            " FROM poll_current_votes WHERE julianday(updated_at) >= ?",
             (since,),
         ).fetchall()
 
@@ -385,6 +396,7 @@ class Poller:
             edit_id=edit,
             deleted=_Mark().advance(self._deleted(conn, 0.0))[0],
             reacted=_Mark().advance(self._reactions(conn, 0.0))[0],
+            voted=_Mark().advance(self._votes(conn, 0.0))[0],
             chat_state=_Mark().advance(self._chat_states(conn, 0.0))[0],
             receipted=_Mark().advance(self._receipts(conn, 0.0))[0],
         )
@@ -417,7 +429,7 @@ class Poller:
         self._failing = True
 
     def _collect(self, ro: sqlite3.Connection, cur: _Cursors) -> tuple[list[Event], _Cursors]:
-        new = _Cursors(cur.rowid, cur.edit_id, cur.deleted, cur.reacted, cur.chat_state, cur.receipted)
+        new = _Cursors(cur.rowid, cur.edit_id, cur.deleted, cur.reacted, cur.voted, cur.chat_state, cur.receipted)
         inserted = ro.execute(
             "SELECT rowid, id, chat_jid FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?",
             (cur.rowid, MAX_MESSAGES_PER_TICK + 1),
@@ -439,9 +451,10 @@ class Poller:
                 new.edit_id = edits[-1][0]
         new.deleted, deleted = cur.deleted.advance(self._deleted(ro, cur.deleted.value))
         new.reacted, reacted = cur.reacted.advance(self._reactions(ro, cur.reacted.value))
+        new.voted, votes = cur.voted.advance(self._votes(ro, cur.voted.value))
         new.chat_state, states = cur.chat_state.advance(self._chat_states(ro, cur.chat_state.value))
         new.receipted, receipts = cur.receipted.advance(self._receipts(ro, cur.receipted.value))
-        if not (inserted or edits or deleted or reacted or states or receipts or shrunk):
+        if not (inserted or edits or deleted or reacted or votes or states or receipts or shrunk):
             return [], new
 
         index = store.conversation_index(ro)
@@ -472,6 +485,10 @@ class Poller:
             if not any(canon(c) == chat and m == mid for c, m in added):
                 events.append(Event("message_changed", {"chat_jid": chat, "id": mid}))
             touched[chat] = None
+        # A vote changes the poll's tally but not the chat list, so the chat row is not touched.
+        for chat, mid in dict.fromkeys((canon(v[0]), v[1]) for v in votes):
+            if (chat, mid) not in changed and not any(canon(c) == chat and m == mid for c, m in added):
+                events.append(Event("message_changed", {"chat_jid": chat, "id": mid}))
         seen_reactions: dict[tuple[str, str], None] = {}
         ticked: dict[tuple[str, str], None] = {}  # messages whose ticks changed; the chat row only if it is the last
         for chat, mid, _, _, _ in receipts:

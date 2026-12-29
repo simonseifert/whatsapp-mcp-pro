@@ -19,6 +19,7 @@ export function ChatMenu({
   onAi,
   onSearch,
   onLists,
+  onPoll,
   onClose,
 }: {
   state?: ChatMenuState
@@ -27,6 +28,7 @@ export function ChatMenu({
   onAi?: () => void
   onSearch?: () => void
   onLists?: () => void
+  onPoll?: () => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDivElement>(null)
@@ -67,6 +69,12 @@ export function ChatMenu({
               <button className="menu-item" type="button" onClick={onSearch}>
                 <Icon name="search" size={20} />
                 Search
+              </button>
+            )}
+            {onPoll && (
+              <button className="menu-item" type="button" onClick={onPoll}>
+                <Icon name="poll" size={20} />
+                Create poll
               </button>
             )}
             {onLists && (
