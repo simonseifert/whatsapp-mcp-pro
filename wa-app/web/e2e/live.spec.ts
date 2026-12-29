@@ -89,3 +89,39 @@ test('logging out ends the open live stream at once', async ({ page }) => {
   expect(status).toBe(200)
   await Promise.race([ended, page.waitForTimeout(3000).then(() => Promise.reject(new Error('stream still open')))])
 })
+
+test('a hidden page makes no requests, however many messages arrive', async ({ page }) => {
+  await openChat(page, 'Lukas Brenner')
+  const setVisibility = (state: string) =>
+    page.evaluate(`(() => {
+      Object.defineProperty(document, 'visibilityState', { value: '${state}', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })()`)
+  await setVisibility('hidden')
+  await page.waitForTimeout(500) // its last report, that it is hidden, goes out
+  const requests: string[] = []
+  page.on('request', (r) => requests.push(r.url()))
+  bridge.insert(LUKAS, 'LIVE6', 'Prva dok je skriveno')
+  await page.waitForTimeout(1500)
+  bridge.insert(MARTA, 'LIVE7', 'Druga dok je skriveno')
+  await page.waitForTimeout(1500)
+  expect(requests).toEqual([])
+  await setVisibility('visible')
+  await expect(page.locator('.msg').last()).toContainText('Prva dok je skriveno', { timeout: 3000 })
+  await expect(page.locator('.row', { hasText: 'Druga dok je skriveno' })).toHaveCount(1, { timeout: 3000 }) // behind the chat on a phone
+  expect(requests.filter((u) => u.includes('/messages'))).toEqual([]) // replayed by the stream, not refetched
+})
+
+test('a new message leaves the bubbles already on screen alone', async ({ page }) => {
+  await openChat(page, 'Marta Dugi')
+  await page.evaluate(`(() => {
+    window.__touched = 0
+    new MutationObserver((l) => l.forEach((m) => { if (m.target.closest?.('.msg')) window.__touched += 1 }))
+      .observe(document.querySelector('.msgs'), { subtree: true, childList: true, attributes: true })
+  })()`)
+  bridge.insert(MARTA, 'LIVE8', 'Samo jedna nova')
+  await expect(page.locator('.msg').last()).toContainText('Samo jedna nova', { timeout: 3000 })
+  expect(await page.evaluate<number>('window.__touched')).toBeLessThanOrEqual(3) // at most the one before it (its tail)
+  const gap = await page.evaluate<number>("(() => { const e = document.querySelector('.msgs'); return e.scrollHeight - e.scrollTop - e.clientHeight })()")
+  expect(gap).toBeLessThanOrEqual(2)
+})

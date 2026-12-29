@@ -114,20 +114,56 @@ describe('connectLive', () => {
     stop()
   })
 
-  it('on return to the foreground reconnects and asks for a refetch; reports visibility', () => {
+  it('a hidden page has no stream; on return it resumes where it was, without a refetch', () => {
     const seen: LiveEvent[] = []
     const report = vi.fn()
     const stop = connectLive((e) => seen.push(e), { factory, report })
-    FakeSource.all[0].emit('hello', { client: 'c1' })
+    FakeSource.all[0].emit('hello', { client: 'c1' }, '50')
     expect(report).toHaveBeenLastCalledWith('c1', true, null)
     setVisibility('hidden')
     expect(report).toHaveBeenLastCalledWith('c1', false, null)
-    expect(FakeSource.all).toHaveLength(1)
-    setVisibility('visible')
-    expect(report).toHaveBeenLastCalledWith('c1', true, null)
-    expect(FakeSource.all).toHaveLength(2)
     expect(FakeSource.all[0].closed).toBe(true)
-    expect(seen).toEqual([{ name: 'resync', data: {} }])
+    vi.advanceTimersByTime(60_000)
+    expect(FakeSource.all).toHaveLength(1) // nothing reconnects behind the user's back
+    setVisibility('visible')
+    expect(FakeSource.all).toHaveLength(2)
+    expect(FakeSource.all[1].url).toBe('/api/live?last_event_id=50')
+    FakeSource.all[1].emit('hello', { client: 'c2' }, '50')
+    expect(report).toHaveBeenLastCalledWith('c2', true, null)
+    expect(seen).toEqual([])
+    stop()
+  })
+
+  it('a reconnect that was waiting its turn is dropped when the page hides', () => {
+    const stop = connectLive(() => {}, { factory, report: () => {} })
+    FakeSource.all[0].fail()
+    setVisibility('hidden')
+    vi.advanceTimersByTime(60_000)
+    expect(FakeSource.all).toHaveLength(1)
+    stop()
+  })
+
+  it('refetches on return when the last refetch is over 5 minutes old, or nothing can be resumed', () => {
+    const seen: LiveEvent[] = []
+    const stop = connectLive((e) => seen.push(e), { factory, report: () => {} })
+    setVisibility('hidden') // before any hello: no cursor
+    setVisibility('visible')
+    expect(seen).toHaveLength(1)
+    FakeSource.all[1].emit('hello', { client: 'c1' }, '50')
+    setVisibility('hidden')
+    vi.advanceTimersByTime(SAFETY_RESYNC_MS)
+    expect(seen).toHaveLength(1)
+    setVisibility('visible')
+    expect(seen).toHaveLength(2)
+    stop()
+  })
+
+  it('opened in a background tab, it connects when first shown', () => {
+    setVisibility('hidden')
+    const stop = connectLive(() => {}, { factory, report: () => {} })
+    expect(FakeSource.all).toHaveLength(0)
+    setVisibility('visible')
+    expect(FakeSource.all).toHaveLength(1)
     stop()
   })
 
@@ -140,8 +176,9 @@ describe('connectLive', () => {
     expect(report).toHaveBeenLastCalledWith('c1', true, '385911110001@s.whatsapp.net')
     setVisibility('hidden')
     expect(report).toHaveBeenLastCalledWith('c1', false, '385911110001@s.whatsapp.net')
+    const hidden = report.mock.calls.length
     setOpenChat(null)
-    expect(report).toHaveBeenLastCalledWith('c1', false, null)
+    expect(report.mock.calls).toHaveLength(hidden) // no stream, nobody to report to
     const calls = report.mock.calls.length
     setOpenChat(null) // unchanged: nothing to report
     expect(report.mock.calls).toHaveLength(calls)

@@ -18,11 +18,13 @@ export function useDraft(chatJid: string) {
   // Tagged with the chat it belongs to, so a card never outlives a switch to another chat.
   const [held, setHeld] = useState<{ jid: string; draft: DraftView | null }>({ jid: chatJid, draft: null })
   const [now, setNow] = useState(() => Date.now())
+  const kept = held.jid === chatJid ? held.draft : null
+  const ticking = kept !== null // no draft, no clock: an idle chat must not wake up every minute
   useEffect(() => {
+    if (!ticking) return
     const timer = setInterval(() => setNow(Date.now()), EXPIRY_CHECK_MS)
     return () => clearInterval(timer)
-  }, [])
-  const kept = held.jid === chatJid ? held.draft : null
+  }, [ticking])
   const created = kept ? Date.parse(kept.created_at_iso) : NaN
   const draft = kept && !(now - created > EXPIRY_MS) ? kept : null
   const setDraft = useCallback(

@@ -10,6 +10,7 @@ import uvicorn
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
@@ -28,15 +29,20 @@ DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
 class SpaFiles(StaticFiles):
-    """Static files with a fallback to index.html for client-side routes."""
+    """Static files with a fallback to index.html for client-side routes. Files under assets/ carry a content hash in
+    their name, so a browser keeps them for good; everything else is asked for again (a 304 when unchanged)."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        cache = "public, max-age=31536000, immutable" if Path(path).parts[:1] == ("assets",) else "no-cache"
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except HTTPException as exc:
             if exc.status_code != 404:
                 raise
-            return await super().get_response("index.html", scope)
+            response = await super().get_response("index.html", scope)
+            cache = "no-cache"  # a missing asset answers with the page: never keep that under the asset's name
+        response.headers["Cache-Control"] = cache
+        return response
 
 
 def _log_worker_end(task: "asyncio.Task[None]") -> None:
@@ -135,6 +141,13 @@ def create_app(settings: Settings, dist: Path = DIST) -> Starlette:
     app = Starlette(
         routes=routes,
         middleware=[
+            # Text only: event streams, pictures, audio and video are left alone, and so are the documents people send.
+            Middleware(
+                GZipMiddleware,
+                minimum_size=1000,
+                compresslevel=5,
+                exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/pdf", "application/octet-stream"),
+            ),
             Middleware(SecurityHeadersMiddleware),
             Middleware(
                 AuthMiddleware, conn=conn, agent_token=settings.agent_token, secure_cookies=settings.secure_cookies

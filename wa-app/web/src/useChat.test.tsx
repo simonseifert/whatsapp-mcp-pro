@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from './api'
 import type { ChatDetail, LiveEvent, MessageView, MessagesResponse } from './api-types'
 import * as live from './live'
+import { KEEP_LOADED, MAX_LOADED } from './liveMessages'
 import { useChat } from './useChat'
 
 const JID = 'a@s.whatsapp.net'
@@ -37,5 +38,22 @@ describe('useChat', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(result.current.messages.map((m) => m.id)).toEqual(['m1', 'm2'])
     expect(arrivals).toEqual(['m2'])
+  })
+
+  it('trim lets go of the oldest messages of a long chat, which can be paged in again', async () => {
+    const { result } = renderHook(() => useChat(JID))
+    await act(async () => release())
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    const at = (i: number) => new Date(Date.UTC(2026, 10, 22, 12) + i * 1000).toISOString()
+    act(() => {
+      for (let i = 0; i < MAX_LOADED - 1; i++) emit({ name: 'message', data: { chat_jid: JID, message: msg(`x${i}`, at(i)) } })
+    })
+    act(() => result.current.trim())
+    expect(result.current.messages).toHaveLength(MAX_LOADED) // not over the limit yet
+    act(() => emit({ name: 'message', data: { chat_jid: JID, message: msg('last', at(MAX_LOADED)) } }))
+    act(() => result.current.trim())
+    expect(result.current.messages).toHaveLength(KEEP_LOADED)
+    expect(result.current.messages.at(-1)?.id).toBe('last')
+    expect(result.current.hasMore).toBe(true)
   })
 })

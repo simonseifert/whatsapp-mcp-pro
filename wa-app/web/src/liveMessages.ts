@@ -1,4 +1,5 @@
 import type { MessageView } from './api-types'
+import { keepSame } from './keepSame'
 
 const keyOf = (m: MessageView) => `${m.chat_jid}/${m.id}`
 const at = (m: MessageView) => Date.parse(m.timestamp_iso)
@@ -38,5 +39,11 @@ export function mergePage(messages: MessageView[], page: MessageView[]): Message
   const fresh = new Map(page.map((m) => [keyOf(m), m]))
   const merged = messages.map((m) => fresh.get(keyOf(m)) ?? m)
   const known = new Set(messages.map(keyOf))
-  return [...merged, ...page.filter((p) => !known.has(keyOf(p)))].sort((a, b) => at(a) - at(b))
+  const next = [...merged, ...page.filter((p) => !known.has(keyOf(p)))].sort((a, b) => at(a) - at(b))
+  return keepSame(messages, next, keyOf)
 }
+
+/** A chat left open for days would keep every message it ever received: past MAX_LOADED only the newest KEEP_LOADED
+ *  stay, and the rest page in again on scroll. */
+export const MAX_LOADED = 300
+export const KEEP_LOADED = 120

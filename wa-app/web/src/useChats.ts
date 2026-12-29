@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch } from './api'
 import type { ChatsResponse } from './api-types'
 import type { Filter } from './components/FilterChips'
+import { keepSame } from './keepSame'
 import { subscribeLive } from './live'
 
 type State = { data: ChatsResponse | null; error: boolean; loadedQuery: string | null; key: string }
 
 /** Live events are coalesced into one refetch per this many ms (a burst of messages is one list refresh). */
 const LIVE_REFRESH_MS = 300
+/** Chats per page: a few screens. A refresh asks for as many as are loaded, up to the server's own page size. */
+const PAGE = 60
+const MAX_REFRESH = 200
 
 /**
  * Loads /api/chats for the given filter, archive flag and (already debounced) search text; refreshes on live events.
@@ -31,7 +35,10 @@ export function useChats(filter: Filter, archived: boolean, query: string) {
 
   useEffect(() => {
     let current = true
-    apiFetch<ChatsResponse>(`/api/chats?${baseParams()}`)
+    const params = baseParams()
+    const loaded = latest.current.key === key ? (latest.current.data?.chats.length ?? 0) : 0
+    params.set('limit', String(Math.min(Math.max(loaded, PAGE), MAX_REFRESH)))
+    apiFetch<ChatsResponse>(`/api/chats?${params}`)
       .then((first) => {
         if (!current) return
         setState((prev) => {
@@ -43,7 +50,7 @@ export function useChats(filter: Filter, archived: boolean, query: string) {
                   (c) => !c.pinned && !first.chats.some((f) => f.jid === c.jid) && isOlderThan(c, first.chats.at(-1)),
                 )
               : []
-          const chats = [...first.chats, ...tail]
+          const chats = keepSame(prev.data?.chats ?? [], [...first.chats, ...tail], (c) => c.jid)
           return {
             data: { ...first, chats, has_more: tail.length > 0 ? (prev.data?.has_more ?? false) : first.has_more },
             error: false,
@@ -64,6 +71,7 @@ export function useChats(filter: Filter, archived: boolean, query: string) {
     if (busy.current || !data?.has_more || !last || loadedKey !== key) return
     busy.current = true
     const params = baseParams()
+    params.set('limit', String(PAGE))
     params.set('before', last.last_message.timestamp_iso)
     apiFetch<ChatsResponse>(`/api/chats?${params}`)
       .then((page) => {
