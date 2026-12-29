@@ -6,6 +6,8 @@ import (
 	"log"
 	"os"
 	"time"
+
+	"whatsapp-bridge/internal/logsafe"
 )
 
 // AuditLogger logs security-relevant events
@@ -41,6 +43,9 @@ func NewAuditLogger() *AuditLogger {
 // Log logs an audit event
 func (a *AuditLogger) Log(event AuditEvent) {
 	event.Timestamp = time.Now().UTC().Format(time.RFC3339)
+	// API paths such as /api/group/<id> hold chat ids.
+	event.Resource = logsafe.Redact(event.Resource)
+	event.Details = logsafe.Redact(event.Details)
 	data, err := json.Marshal(event)
 	if err != nil {
 		a.logger.Printf("ERROR marshaling audit event: %v", err)
@@ -84,7 +89,7 @@ func LogWebhookCreated(ip string, webhookID int, webhookURL string) {
 	defaultAuditLogger.Log(AuditEvent{
 		EventType: "webhook_created",
 		IP:        ip,
-		Resource:  webhookURL,
+		Resource:  logsafe.Host(webhookURL), // the path can hold a token
 		Action:    "create",
 		Status:    "success",
 		Details:   fmt.Sprintf("id=%d", webhookID),
@@ -107,7 +112,7 @@ func LogSSRFBlocked(ip, targetURL string) {
 	defaultAuditLogger.Log(AuditEvent{
 		EventType: "ssrf_blocked",
 		IP:        ip,
-		Resource:  targetURL,
+		Resource:  logsafe.Host(targetURL),
 		Status:    "blocked",
 		Details:   "Private IP or localhost target",
 	})

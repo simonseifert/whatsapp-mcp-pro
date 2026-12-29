@@ -136,7 +136,9 @@ def create_app(settings: Settings, dist: Path = DIST) -> Starlette:
         routes=routes,
         middleware=[
             Middleware(SecurityHeadersMiddleware),
-            Middleware(AuthMiddleware, conn=conn, agent_token=settings.agent_token),
+            Middleware(
+                AuthMiddleware, conn=conn, agent_token=settings.agent_token, secure_cookies=settings.secure_cookies
+            ),
         ],
         lifespan=lifespan,
     )

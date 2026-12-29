@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 from starlette.testclient import TestClient
 
@@ -290,3 +291,44 @@ def test_plain_http_dev_mode_keeps_the_old_name(tmp_path) -> None:
         names = [x.split("=")[0] for x in resp.headers.get_list("set-cookie")]
         assert names == ["wa_session"]
         assert c.get("/api/chats").status_code == 200
+
+
+def _expiry(settings: Settings) -> int:
+    conn = appdb.connect(settings)
+    try:
+        return conn.execute("SELECT expires_at FROM sessions").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def _set_expiry(settings: Settings, value: int) -> None:
+    conn = appdb.connect(settings)
+    conn.execute("UPDATE sessions SET expires_at=?", (value,))
+    conn.close()
+
+
+def test_use_renews_the_session_once_a_day(logged_in: TestClient, settings: Settings) -> None:
+    assert "set-cookie" not in logged_in.get("/api/chats").headers  # fresh: nothing to renew
+    _set_expiry(settings, int(time.time()) + 3600)
+    renewed = logged_in.get("/api/chats")
+    cookie = renewed.headers["set-cookie"].lower()
+    assert cookie.startswith("__host-wa_session=")
+    for part in ("httponly", "secure", "samesite=strict", "path=/", f"max-age={auth.SESSION_SECONDS}"):
+        assert part in cookie
+    assert _expiry(settings) >= int(time.time()) + auth.SESSION_SECONDS - 5
+    assert "set-cookie" not in logged_in.get("/api/chats").headers
+
+
+def test_an_expired_session_is_not_revived(logged_in: TestClient, settings: Settings) -> None:
+    past = int(time.time()) - 1
+    _set_expiry(settings, past)
+    refused = logged_in.get("/api/chats")
+    assert refused.status_code == 401
+    assert "set-cookie" not in refused.headers
+    assert _expiry(settings) == past
+
+
+def test_logout_near_expiry_does_not_renew(logged_in: TestClient, settings: Settings) -> None:
+    _set_expiry(settings, int(time.time()) + 3600)
+    assert logged_in.post("/api/auth/logout").status_code == 200
+    assert logged_in.get("/api/chats").status_code == 401

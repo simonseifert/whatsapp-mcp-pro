@@ -58,3 +58,33 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm test
           pnpm build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Browser tests
+        working-directory: wa-app/web
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps "$BROWSER"
+          pnpm build
+          (cd ../server && uv sync)
+          pnpm exec playwright test --project="$BROWSER"
