@@ -505,7 +505,12 @@ def test_visibility_records_open_chat(logged_in: TestClient) -> None:
 def test_a_quiet_store_is_not_read_again(settings: Settings, poller: live.Poller, monkeypatch) -> None:  # noqa: ANN001
     reads: list[int] = []
     real = poller._read
-    monkeypatch.setattr(poller, "_read", lambda: (reads.append(1), real())[1])
+
+    def counted() -> list[live.Event]:
+        reads.append(1)
+        return real()
+
+    monkeypatch.setattr(poller, "_read", counted)
     assert [poller.poll_once() for _ in range(5)] == [[]] * 5
     assert reads == []
     with bridge(settings) as w:
