@@ -1,4 +1,4 @@
-"""A tiny stand-in for the bridge's REST API, for e2e only: /api/send and /api/reaction, plus /__stub control routes.
+"""A tiny stand-in for the bridge's REST API, for e2e only: /api/send, /api/reaction and /api/group/, plus /__stub control routes.
 
 Usage: stub_bridge.py <messages.db> <port file>. Binds a free port and writes it to the port file. A successful send
 is written into the fictional store as the real bridge would (so the app's live poller sees it), and a repeated
@@ -36,6 +36,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/__stub/log":
             self._json(200, state["log"])
+        elif self.path.startswith("/api/group/"):
+            people = ["385910000006", "385910000001", "385910000026", "385910000009"]
+            members = [{"jid": f"{p}@s.whatsapp.net", "is_admin": p == "385910000006", "is_owner": False} for p in people]
+            members.append({"jid": "999@lid", "is_admin": False, "is_owner": False})
+            self._json(200, {"success": True, "data": {"topic": "Izleti subotom", "participants": members}})
         else:
             self._json(404, {"error": "not found"})
 

@@ -34,6 +34,23 @@ export type QuickReply = { shortcut: string; text: string; used: number }
 
 export type ChatsResponse = { chats: ChatSummary[]; archived_count: number; has_more: boolean }
 
+export type GroupMember = {
+  jid: string
+  name: string
+  phone: string | null
+  admin: boolean
+  me: boolean
+  /** Set only when tapping the member can open a chat. */
+  chat_jid: string | null
+}
+export type ChatInfo = {
+  chat: ChatSummary
+  photos: { id: string; chat_jid: string }[]
+  contact: { phone: string | null; push_name: string | null; business: boolean } | null
+  /** `members` is null when I am no longer in the group (`left`) or WhatsApp could not be asked. */
+  group: { description: string | null; members: GroupMember[] | null; left: boolean } | null
+}
+
 export type MediaView = {
   type: string
   filename: string | null

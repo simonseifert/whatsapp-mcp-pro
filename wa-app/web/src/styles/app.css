@@ -2581,3 +2581,133 @@ input {
 .mode-row.disabled {
   opacity: 0.5;
 }
+
+/* --- Contact and group info ------------------------------------------------------------------------------------- */
+
+/* The whole name area opens the panel. The button lies over it, so the h1 stays a heading for screen readers. */
+.who-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--spacing-touch);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.who-btn {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.who-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.info-top {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.info-top .av {
+  width: 96px;
+  height: 96px;
+  font-size: 32px;
+}
+
+.info-top b {
+  font-size: var(--text-title);
+  font-weight: var(--font-weight-title);
+}
+
+.info-phone {
+  user-select: text;
+}
+
+.info-top small,
+.info-member small {
+  color: var(--muted);
+  font-size: var(--text-body-sm);
+}
+
+.info-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.info-h {
+  margin: var(--spacing-sm) 0;
+  color: var(--muted);
+  font-size: var(--text-body-sm);
+  font-weight: var(--font-weight-title);
+}
+
+.info-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-xxs);
+}
+
+.info-photos button {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface2);
+  cursor: pointer;
+}
+
+.info-photos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.info-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.info-member {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  min-height: 56px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.info-member .av {
+  width: 38px;
+  height: 38px;
+  font-size: 14px;
+}
+
+.info-who {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.info-who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-title);
+}
+
+.info-all {
+  width: 100%;
+}

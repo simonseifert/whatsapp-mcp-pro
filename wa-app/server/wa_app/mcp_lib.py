@@ -57,6 +57,28 @@ def get_profile_picture(jid: str, preview: bool = True) -> dict:
     return whatsapp.get_profile_picture(jid, preview=preview)
 
 
+class NotInGroup(Exception):
+    """WhatsApp answered that we are not in this group, or that it is gone: asking again will not help."""
+
+
+def group_info(jid: str) -> dict:
+    """Name, description and members of a group from the bridge (blocking HTTP: call from a worker thread).
+
+    Not `whatsapp.get_group_info`: that one looks every member up in the MCP server's own database, one by one.
+    """
+    import requests
+    import whatsapp
+
+    response = requests.get(
+        f"{whatsapp.WHATSAPP_API_BASE_URL}/group/{jid}", headers=whatsapp._get_headers(), timeout=15
+    )
+    # The bridge passes WhatsApp's refusal on as a 500 with whatsmeow's wording.
+    if any(why in response.text for why in ("not participating in that group", "group does not exist")):
+        raise NotInGroup
+    response.raise_for_status()
+    return response.json()["data"]
+
+
 def mark_messages_read(chat_jid: str, message_ids: list[str], sender_jid: str | None = None) -> dict:
     """Send read receipts through the bridge (blocking HTTP: call from a worker thread). Others see blue ticks."""
     import whatsapp

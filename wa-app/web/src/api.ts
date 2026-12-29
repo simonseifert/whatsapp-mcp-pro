@@ -4,6 +4,7 @@ import type {
   BackendsResponse,
   BackendTestResult,
   ChatAi,
+  ChatInfo,
   ChatList,
   QuickReply,
   ChatSummary,
@@ -55,6 +56,11 @@ export function mediaUrl(chat: string, id: string, kind: 'file' | 'thumb' | 'ret
 }
 
 const chatPath = (jid: string) => `/api/chats/${encodeURIComponent(jid)}`
+
+/** Contact or group details for the info panel. */
+export function fetchChatInfo(jid: string): Promise<ChatInfo> {
+  return apiFetch<ChatInfo>(`${chatPath(jid)}/info`)
+}
 
 /** The chat's current draft (or null) and the chat's canonical jid, which live events are keyed by. */
 export async function fetchDraft(jid: string): Promise<{ draft: DraftView | null; chat_jid: string }> {
