@@ -48,7 +48,8 @@ def test_a_stuck_request_does_not_hold_up_a_stop() -> None:
             client.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
             time.sleep(0.5)
             child.send_signal(signal.SIGTERM)
-            assert child.wait(timeout=serve_http.EXIT_SECONDS + 10) == 0
+            # Either the deadline (0) or uvicorn passing the signal on: systemd counts both as a clean stop.
+            assert child.wait(timeout=serve_http.EXIT_SECONDS + 10) in (0, -signal.SIGTERM)
     finally:
         child.kill()
         child.wait()
