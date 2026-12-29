@@ -17,6 +17,7 @@ export function ChatMenu({
   onChange,
   onInfo,
   onAi,
+  onSummary,
   onSearch,
   onLists,
   onPoll,
@@ -26,6 +27,7 @@ export function ChatMenu({
   onChange?: (patch: ChatStatePatch) => void
   onInfo?: () => void
   onAi?: () => void
+  onSummary?: () => void
   onSearch?: () => void
   onLists?: () => void
   onPoll?: () => void
@@ -57,6 +59,12 @@ export function ChatMenu({
               <button className="menu-item" type="button" onClick={onInfo}>
                 <Icon name="person" size={20} />
                 Info
+              </button>
+            )}
+            {onSummary && (
+              <button className="menu-item" type="button" onClick={onSummary}>
+                <Icon name="sparkle" size={20} />
+                Catch me up
               </button>
             )}
             {onAi && (

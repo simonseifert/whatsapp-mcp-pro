@@ -2049,6 +2049,48 @@ button.opt:focus-visible {
   }
 }
 
+.summary {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.summary-point {
+  display: block;
+  width: 100%;
+  min-height: var(--spacing-touch);
+  padding: var(--spacing-sm) 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.summary-point {
+  cursor: pointer;
+}
+
+.summary-point b {
+  display: block;
+  font-size: var(--text-meta);
+  font-weight: var(--font-weight-title);
+}
+
+.summary-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
 .sheet-warning {
   display: flex;
   align-items: center;

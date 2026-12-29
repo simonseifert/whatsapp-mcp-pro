@@ -8,6 +8,7 @@ import type {
   ChatList,
   QuickReply,
   ChatSummary,
+  ChatSummaryResponse,
   FilterChip,
   ForwardResult,
   DraftContext,
@@ -432,6 +433,11 @@ export async function forwardMessages(
 export function fetchStarred(before?: string | null): Promise<StarredResponse> {
   const query = before ? `?before=${encodeURIComponent(before)}` : ''
   return apiFetch<StarredResponse>(`/api/starred${query}`)
+}
+
+/** A short account of the chat's latest `count` messages, made by the user's AI on request. */
+export function summarizeChat(jid: string, count: number): Promise<ChatSummaryResponse> {
+  return apiFetch<ChatSummaryResponse>(`${chatPath(jid)}/summary`, { method: 'POST', body: JSON.stringify({ count }) })
 }
 
 /** What the chat menu can change. `mute` is how long ("8h", "1w", "forever") or false to unmute. */

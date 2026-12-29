@@ -28,7 +28,7 @@ from typing import Any
 
 from .. import appdb, live, store
 from ..config import Settings
-from . import backends, context, learning, policy
+from . import backends, context, learning, policy, summary
 from . import config as ai_config
 from . import prompt as prompts
 
@@ -198,6 +198,10 @@ def _triggers_draft(message: store.MessageView) -> bool:
     return bool((message.text or "").strip())
 
 
+class Busy(Exception):
+    """A summary of this chat is already being made."""
+
+
 class _SwitchedOff(Exception):
     """Drafts were switched off for the chat while an automatic draft waited for a model slot."""
 
@@ -241,6 +245,7 @@ class DraftWorker:
         self._visible = visible
         self._debounce = debounce
         self._nightly_sleep = nightly_sleep
+        self._summing: set[str] = set()
         self._distills: dict[str, asyncio.Task[None]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._inbox: asyncio.Queue[_Candidate] | None = None
@@ -608,6 +613,43 @@ class DraftWorker:
                 if same:
                     return await self._complete(cfg, secret, prompt, self.settings, **({"pin": pin} if pin else {}))
         raise backends.BackendError("AI settings changed, try again")
+
+    async def summarize(self, chat_jid: str, count: int) -> tuple[list[summary.Point], summary.Source]:
+        """Catch me up: the points of the chat's latest `count` messages. Runs on a tap only and keeps nothing; the
+        same policy gate and slots as drafts. Raises Busy, NothingToSummarize, policy.Refused or BackendError."""
+        if chat_jid in self._summing:
+            raise Busy
+        self._summing.add(chat_jid)
+        try:
+            for _ in range(3):
+                cfg, secret, source, local = await asyncio.to_thread(self._prepare_summary, chat_jid, count)
+                async with self._local if local else self._cloud:
+                    same, pin = await asyncio.to_thread(self._unchanged, chat_jid, cfg)  # raises Refused when refused
+                    if not same:
+                        continue
+                    raw = await self._complete(
+                        cfg, secret, source.prompt, self.settings, **({"pin": pin} if pin else {})
+                    )
+                return summary.parse(raw, source.ids), source
+            raise backends.BackendError("AI settings changed, try again")
+        finally:
+            self._summing.discard(chat_jid)
+
+    def _prepare_summary(
+        self, chat_jid: str, count: int
+    ) -> tuple[ai_config.BackendCfg, str | None, summary.Source, bool]:
+        with appdb.db_lock:
+            chat = ai_config.chat_ai(self._appconn, chat_jid)
+            cfg = ai_config.effective_backend(self._appconn, chat_jid)
+            secret = ai_config.backend_secret(self._appconn, self.settings, cfg.id) if cfg else None
+        policy.check(chat, cfg)  # raises Refused before any content is read or sent
+        assert cfg is not None
+        ro = store.open_ro(self.settings)
+        try:
+            source = summary.build(ro, self._appconn, chat_jid, count)
+        finally:
+            ro.close()
+        return cfg, secret, source, policy.is_local(cfg)
 
     def _unchanged(self, chat_jid: str, prepared: ai_config.BackendCfg) -> tuple[bool, policy.Pin | None]:
         """Same backend as prepared, plus the pinned address validated just now (local-only chats)."""

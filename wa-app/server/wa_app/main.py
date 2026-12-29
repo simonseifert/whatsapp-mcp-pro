@@ -156,6 +156,7 @@ def create_app(settings: Settings, dist: Path = DIST) -> Starlette:
         lifespan=lifespan,
     )
     app.state.backfill = backfill
+    app.state.draft_worker = worker
     return app
 
 
