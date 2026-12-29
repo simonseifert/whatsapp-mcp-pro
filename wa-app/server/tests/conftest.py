@@ -54,7 +54,7 @@ CREATE TABLE message_reactions (
 );
 CREATE TABLE poll_options (
     message_id TEXT NOT NULL, chat_jid TEXT NOT NULL, option_index INTEGER NOT NULL, option_name TEXT NOT NULL,
-    PRIMARY KEY (message_id, chat_jid, option_index)
+    selectable_count INTEGER, PRIMARY KEY (message_id, chat_jid, option_index)
 );
 CREATE TABLE poll_current_votes (
     poll_message_id TEXT NOT NULL, chat_jid TEXT NOT NULL, voter_jid TEXT NOT NULL, selected_options TEXT NOT NULL,
@@ -305,7 +305,7 @@ def _ekipa(conn: sqlite3.Connection, msg, chat, identity, state, ts) -> None:  #
         filename="image_route.jpg", mid="E05")  # fmt: skip
     msg(EKIPA, 140, "[Poll: Ručak poslije?]", sender=nikola, sender_name="Nikola", mid="E06")
     for i, name in enumerate(["Konoba kod Mate", "Nosimo sendviče", "Vidjet ćemo"]):
-        conn.execute("INSERT INTO poll_options VALUES (?,?,?,?)", ("E06", EKIPA, i, name))
+        conn.execute("INSERT INTO poll_options VALUES (?,?,?,?,1)", ("E06", EKIPA, i, name))
     for voter, picked in [(ana, ["Konoba kod Mate"]), (petra, ["Konoba kod Mate"]), (ivana, ["Konoba kod Mate"]),
                           (ME, ["Nosimo sendviče"]), (nikola, [])]:  # fmt: skip
         conn.execute(

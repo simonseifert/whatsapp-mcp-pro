@@ -62,7 +62,13 @@ export type MediaView = {
 }
 export type QuoteView = { id: string; sender_name: string | null; preview: string }
 export type ReactionView = { emoji: string; count: number; mine: boolean }
-export type PollView = { question: string; options: { text: string; votes: number }[]; total: number }
+export type PollView = {
+  question: string
+  options: { text: string; votes: number; mine: boolean }[]
+  total: number
+  /** How many options one person may pick; 0 is no limit. */
+  max_choices: number
+}
 export type ContactCardView = { name: string; phones: string[] }
 
 export type MessageView = {

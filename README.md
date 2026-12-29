@@ -214,8 +214,8 @@ Every WhatsApp MCP can send and read. These are the parts that aren't standard.
 
 **Reliability**
 
-- **Sends are safe to retry.** `/api/send`, `/api/reaction` and
-  `/api/poll/create` take an idempotency key (`idempotency_key` or an
+- **Sends are safe to retry.** `/api/send`, `/api/reaction`,
+  `/api/poll/create` and `/api/poll/vote` take an idempotency key (`idempotency_key` or an
   `Idempotency-Key` header). A repeat returns the stored result instead of
   sending again; a repeat after a failure reuses the same WhatsApp message ID.
   The MCP send tools use a fresh key per call, retry a timed-out request once

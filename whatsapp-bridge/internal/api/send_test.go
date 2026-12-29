@@ -86,6 +86,10 @@ func (f *fakeSender) CreatePollWithOptions(ctx context.Context, _ *database.Mess
 	return f.record(ctx, o.MessageID, o.BeforeDispatch)
 }
 
+func (f *fakeSender) VotePollWithOptions(ctx context.Context, _ *database.MessageStore, o whatsapp.VoteOptions) types.SendResult {
+	return f.record(ctx, o.MessageID, o.BeforeDispatch)
+}
+
 func (f *fakeSender) EditMessage(_, _, _ string) (string, error) {
 	res := f.record(context.Background(), "", nil)
 	return res.MessageID, res.Err
@@ -444,6 +448,10 @@ func TestMessageEndpointsApplySendAllowlist(t *testing.T) {
 			func(j string) map[string]any {
 				return map[string]any{"chat_jid": j, "question": "Q", "options": []string{"a", "b"}}
 			}, false},
+		{"vote", func(s *Server) http.HandlerFunc { return s.handleVotePoll },
+			func(j string) map[string]any {
+				return map[string]any{"chat_jid": j, "message_id": "M", "options": []string{}}
+			}, false},
 		{"edit", func(s *Server) http.HandlerFunc { return s.handleEditMessage },
 			func(j string) map[string]any {
 				return map[string]any{"chat_jid": j, "message_id": "M", "new_content": "x"}
@@ -473,5 +481,15 @@ func TestMessageEndpointsApplySendAllowlist(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// "options" left out must not be read as "take my vote back".
+func TestVoteNeedsAnExplicitSelection(t *testing.T) {
+	f := &fakeSender{}
+	s := newSendTestServer(t, f)
+	rec := post(t, s.handleVotePoll, map[string]any{"chat_jid": "4915112345678@s.whatsapp.net", "message_id": "M"}, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d, want 400: %s", rec.Code, rec.Body)
 	}
 }

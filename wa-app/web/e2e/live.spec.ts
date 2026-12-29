@@ -68,6 +68,7 @@ test('a message that arrived while the page was hidden shows once it is visible 
 test('the chat list moves a chat to the top of the unpinned chats when it gets a message', async ({ page }) => {
   await signIn(page)
   const order = () => page.locator('.row .name').allTextContents()
+  await expect(page.locator('.row', { hasText: 'Lukas Brenner' })).toBeVisible() // the heading shows before the rows
   const names = await order()
   expect(names.indexOf('Lukas Brenner')).toBeGreaterThan(names.indexOf('Ekipa za vikend'))
   bridge.insert(LUKAS, 'LIVE5', 'Pomakni me na vrh')

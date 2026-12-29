@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { apiFetch, editMessage, revokeMessage, starMessage } from '../api'
+import { apiFetch, editMessage, revokeMessage, starMessage, votePoll } from '../api'
 import { setOpenChat } from '../live'
 import type { ChatDetail, DraftView, MessageView, QuoteView } from '../api-types'
 import { Avatar } from '../components/Avatar'
 import { Bubble } from '../components/Bubble'
 import { ChatInfoSheet } from '../components/ChatInfoSheet'
 import { ChatMenu } from '../components/ChatMenu'
+import { PollSheet } from '../components/PollSheet'
 import { ListSheet } from '../components/ListSheet'
 import { ChatAiSheet } from '../components/ChatAiSheet'
 import { ChatSearchBar } from '../components/ChatSearchBar'
@@ -128,6 +129,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   const [aiOpen, setAiOpen] = useState(false)
   const [listsOpen, setListsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [pollOpen, setPollOpen] = useState(false)
   const [attached, setAttached] = useState<File | null>(null)
   const [searching, setSearching] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
@@ -438,6 +440,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
                 onRetry={pending && (() => void retry(jid, pending.key))}
                 onDismiss={pending && (() => dismiss(jid, pending.key))}
                 onReply={m.actionable ? () => setReplyTo(m) : undefined}
+                onVote={m.poll && m.actionable ? (options) => votePoll(chatJid, m.id, options, crypto.randomUUID()) : undefined}
                 onMenu={pending ? undefined : () => setMenuId(m.id)}
               />
             )
@@ -468,6 +471,10 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
             setMenuOpen(false)
             setSearching(true)
           }}
+          onPoll={() => {
+            setMenuOpen(false)
+            setPollOpen(true)
+          }}
           onLists={() => {
             setMenuOpen(false)
             setListsOpen(true)
@@ -488,6 +495,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
           }}
         />
       )}
+      {pollOpen && <PollSheet jid={chatJid} onClose={() => setPollOpen(false)} />}
       {listsOpen && <ListSheet jid={chatJid} onClose={() => setListsOpen(false)} />}
       {aiOpen && <ChatAiSheet jid={chatJid} onClose={() => setAiOpen(false)} />}
       {menuMessage && (

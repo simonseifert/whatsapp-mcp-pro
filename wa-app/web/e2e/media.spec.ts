@@ -45,4 +45,9 @@ test('voice note speed cycles 1x, 1.5x, 2x', async ({ page }) => {
   await voice.getByRole('button', { name: 'Playback speed 1×' }).click()
   await voice.getByRole('button', { name: 'Playback speed 1.5×' }).click()
   await expect(voice.getByRole('button', { name: 'Playback speed 2×' })).toBeVisible()
+  for (const each of await page.locator('.msg', { has: page.locator('.voice') }).all()) {
+    const [bubble, speed] = [await each.locator('.bubble').boundingBox(), await each.locator('.vrate').boundingBox()]
+    if (!bubble || !speed) throw new Error('no boxes')
+    expect(speed.x + speed.width).toBeLessThanOrEqual(bubble.x + bubble.width) // inside the bubble at phone width
+  }
 })

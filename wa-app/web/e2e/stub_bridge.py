@@ -1,4 +1,4 @@
-"""A tiny stand-in for the bridge's REST API, for e2e only: /api/send, /api/reaction and /api/group/, plus /__stub control routes.
+"""A tiny stand-in for the bridge's REST API, for e2e only: /api/send, /api/reaction, /api/poll/* and /api/group/, plus /__stub control routes.
 
 Usage: stub_bridge.py <messages.db> <port file>. Binds a free port and writes it to the port file. A successful send
 is written into the fictional store as the real bridge would (so the app's live poller sees it), and a repeated
@@ -55,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/__stub/delay":
             state["delay"] = float(body.get("seconds", 0))
             return self._json(200, {"ok": True})
-        if self.path not in ("/api/send", "/api/reaction"):
+        if self.path not in ("/api/send", "/api/reaction", "/api/poll/vote", "/api/poll/create"):
             return self._json(404, {"error": "not found"})
         state["log"].append({"path": self.path, **body})
         time.sleep(state["delay"])
@@ -66,6 +66,33 @@ class Handler(BaseHTTPRequestHandler):
             )
         if self.path == "/api/reaction":
             return self._json(200, {"success": True, "message": "ok"})
+        if self.path == "/api/poll/vote":
+            conn = sqlite3.connect(DB)
+            conn.execute("PRAGMA busy_timeout = 5000")
+            conn.execute(
+                "INSERT OR REPLACE INTO poll_current_votes VALUES (?,?,?,?,?,CURRENT_TIMESTAMP)",
+                (body["message_id"], body["chat_jid"], "385910000099@s.whatsapp.net", json.dumps(body["options"]),
+                 int(time.time() * 1000)),
+            )  # fmt: skip
+            conn.commit()
+            conn.close()
+            return self._json(200, {"success": True, "message_id": "VOTE"})
+        if self.path == "/api/poll/create":
+            state["n"] += 1
+            mid = f"STUBPOLL{state['n']:04d}"
+            now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S+00:00")
+            conn = sqlite3.connect(DB)
+            conn.execute("PRAGMA busy_timeout = 5000")
+            for i, name in enumerate(body["options"]):
+                limit = len(body["options"]) if body["multi_select"] else 1
+                conn.execute("INSERT INTO poll_options VALUES (?,?,?,?,?)", (mid, body["chat_jid"], i, name, limit))
+            conn.execute(
+                "INSERT INTO messages (id, chat_jid, sender, content, timestamp, is_from_me) VALUES (?,?,?,?,?,1)",
+                (mid, body["chat_jid"], "me", f"[Poll: {body['question']}]", now),
+            )
+            conn.commit()
+            conn.close()
+            return self._json(200, {"success": True, "message_id": mid})
         key = body.get("idempotency_key")
         if key in state["seen"]:
             return self._json(200, {**state["seen"][key], "idempotent_replay": True})

@@ -36,7 +36,7 @@ func TestStoreAndGetPollOptions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			store := newTestMessageStore(t)
 
-			if err := store.StorePollOptions(tt.messageID, tt.chatJID, tt.options); err != nil {
+			if err := store.StorePollOptions(tt.messageID, tt.chatJID, tt.options, 1); err != nil {
 				t.Fatalf("StorePollOptions: %v", err)
 			}
 
@@ -60,10 +60,10 @@ func TestStorePollOptionsOverwritesPreviousSet(t *testing.T) {
 	store := newTestMessageStore(t)
 	const msgID, chatJID = "3EB0POLL", "4915187654321@s.whatsapp.net"
 
-	if err := store.StorePollOptions(msgID, chatJID, []string{"A", "B", "C"}); err != nil {
+	if err := store.StorePollOptions(msgID, chatJID, []string{"A", "B", "C"}, 1); err != nil {
 		t.Fatalf("first StorePollOptions: %v", err)
 	}
-	if err := store.StorePollOptions(msgID, chatJID, []string{"X", "Y"}); err != nil {
+	if err := store.StorePollOptions(msgID, chatJID, []string{"X", "Y"}, 1); err != nil {
 		t.Fatalf("second StorePollOptions: %v", err)
 	}
 
@@ -98,10 +98,10 @@ func TestPollOptionsAreScopedByChat(t *testing.T) {
 	store := newTestMessageStore(t)
 	const msgID = "3EB0POLL"
 
-	if err := store.StorePollOptions(msgID, "chatA@s.whatsapp.net", []string{"A1", "A2"}); err != nil {
+	if err := store.StorePollOptions(msgID, "chatA@s.whatsapp.net", []string{"A1", "A2"}, 1); err != nil {
 		t.Fatalf("store chatA: %v", err)
 	}
-	if err := store.StorePollOptions(msgID, "chatB@s.whatsapp.net", []string{"B1"}); err != nil {
+	if err := store.StorePollOptions(msgID, "chatB@s.whatsapp.net", []string{"B1"}, 1); err != nil {
 		t.Fatalf("store chatB: %v", err)
 	}
 

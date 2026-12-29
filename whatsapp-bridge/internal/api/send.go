@@ -51,6 +51,7 @@ type sendBackend interface {
 	SendMessageWithOptions(ctx context.Context, store *database.MessageStore, opts whatsapp.SendOptions) types.SendResult
 	SendReactionWithOptions(ctx context.Context, store *database.MessageStore, opts whatsapp.ReactionOptions) types.SendResult
 	CreatePollWithOptions(ctx context.Context, store *database.MessageStore, opts whatsapp.PollOptions) types.SendResult
+	VotePollWithOptions(ctx context.Context, store *database.MessageStore, opts whatsapp.VoteOptions) types.SendResult
 	EditMessage(chatJID, messageID, newContent string) (string, error)
 	DeleteMessage(chatJID, messageID, senderJID string) error
 	// OwnGroupAdmin reports whether this account administers the group, the
@@ -520,6 +521,58 @@ func (s *Server) handleCreatePoll(w http.ResponseWriter, r *http.Request) {
 				"question":   req.Question,
 				"options":    req.Options,
 			},
+		}
+	})
+}
+
+// handleVotePoll handles POST /api/poll/vote: our own answer on a poll.
+//
+// Request body:
+//   - chat_jid, message_id: the poll (required)
+//   - options: the whole selection, by option text; an empty list takes the vote back (required)
+//   - idempotency_key: optional (or Idempotency-Key header)
+//
+// Response: { success, message_id }
+func (s *Server) handleVotePoll(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		SendJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req types.VotePollRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		SendJSONError(w, "Invalid request format", http.StatusBadRequest)
+		return
+	}
+	// A missing list is refused, not read as "take my vote back".
+	if req.ChatJID == "" || req.MessageID == "" || req.Options == nil {
+		SendJSONError(w, "chat_jid, message_id and options are required", http.StatusBadRequest)
+		return
+	}
+	if s.refuseUnlisted(w, req.ChatJID) || refuseImportedTarget(w, req.MessageID) {
+		return
+	}
+
+	key := idempotencyKey(r, req.IdempotencyKey)
+	payload := req
+	payload.IdempotencyKey = ""
+
+	s.runIdempotentSend(w, r, "poll_vote", req.ChatJID, key, payload, sendTimeout(), func(ctx context.Context, priorID string, beforeDispatch func(string)) sendOutcome {
+		res := s.sender.VotePollWithOptions(ctx, s.messageStore, whatsapp.VoteOptions{
+			ChatJID:        req.ChatJID,
+			PollID:         req.MessageID,
+			Options:        req.Options,
+			MessageID:      priorID,
+			BeforeDispatch: beforeDispatch,
+		})
+		if !res.Success {
+			return failureOutcome(res, func(code, msg string) any {
+				return errorBody(code, "Failed to vote: "+msg)
+			})
+		}
+		return sendOutcome{
+			status:    http.StatusOK,
+			messageID: res.MessageID,
+			body:      map[string]any{"success": true, "message_id": res.MessageID},
 		}
 	})
 }

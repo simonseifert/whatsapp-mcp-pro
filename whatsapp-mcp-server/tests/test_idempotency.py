@@ -221,3 +221,10 @@ def test_refused_edit_or_delete_says_why_and_is_final(bridge, call, status, code
     assert result["success"] is False and result["code"] == code
     assert result["retryable"] is False
     assert hint in result["hint"] and "idempotency_key" not in result["hint"]
+
+
+def test_vote_sends_the_whole_selection_with_a_key(bridge):
+    result = whatsapp.vote_poll("123@g.us", "P1", [], "k-1")
+    call = bridge["calls"][0]
+    assert call["json"] == {"chat_jid": "123@g.us", "message_id": "P1", "options": [], "idempotency_key": "k-1"}
+    assert result["success"] is True

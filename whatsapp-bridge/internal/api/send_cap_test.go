@@ -36,6 +36,8 @@ func TestSendCapIs429OnEveryEndpoint(t *testing.T) {
 			map[string]any{"chat_jid": "4915112345678@s.whatsapp.net", "message_id": "M", "emoji": "x"}},
 		{"poll", func(s *Server) http.HandlerFunc { return s.handleCreatePoll },
 			map[string]any{"chat_jid": "4915112345678@s.whatsapp.net", "question": "q", "options": []string{"a", "b"}}},
+		{"vote", func(s *Server) http.HandlerFunc { return s.handleVotePoll },
+			map[string]any{"chat_jid": "4915112345678@s.whatsapp.net", "message_id": "M", "options": []string{"a"}}},
 		{"edit", func(s *Server) http.HandlerFunc { return s.handleEditMessage },
 			map[string]any{"chat_jid": "4915112345678@s.whatsapp.net", "message_id": "M", "new_content": "fixed"}},
 		{"delete", func(s *Server) http.HandlerFunc { return s.handleDeleteMessage },

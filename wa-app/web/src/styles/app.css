@@ -1227,7 +1227,7 @@ input {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px; /* 30 bars have to fit a phone-width bubble next to three controls */
   height: var(--spacing-touch);
   min-width: 0;
   cursor: pointer;
@@ -1235,7 +1235,7 @@ input {
 
 .wave span {
   flex: 1;
-  min-width: 2px;
+  min-width: 1px;
   border-radius: 2px;
   background: currentColor;
   opacity: 0.35;
@@ -1338,6 +1338,42 @@ input {
 
 .opt span {
   position: relative;
+}
+
+button.opt {
+  align-items: center;
+  width: 100%;
+  min-height: var(--spacing-touch);
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-body-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+button.opt:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+
+.opt .ptext {
+  flex: 1;
+  min-width: 0;
+}
+
+.opt .pmark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+}
+
+.opt .pmark.one {
+  border-radius: 50%;
 }
 
 .poll .v {
@@ -2026,7 +2062,8 @@ input {
 }
 
 .sheet select,
-.sheet textarea {
+.sheet textarea,
+.poll-form input:not([role='switch']) {
   min-height: var(--spacing-touch);
   padding: var(--spacing-sm) var(--spacing-md);
   border: 0;
@@ -2710,4 +2747,10 @@ input {
 
 .info-all {
   width: 100%;
+}
+
+.poll-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
 }

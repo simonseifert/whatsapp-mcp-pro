@@ -769,6 +769,7 @@ class ReactionView:
 class PollOption:
     text: str
     votes: int
+    mine: bool = False
 
 
 @dataclass
@@ -776,6 +777,7 @@ class PollView:
     question: str
     options: list[PollOption]
     total: int
+    max_choices: int = 0  # how many options one person may pick; 0 is no limit (or not known)
 
 
 @dataclass
@@ -1034,22 +1036,26 @@ def _quotes(
     return out
 
 
-def _polls(conn: sqlite3.Connection, forms: list[str], poll_ids: list[str]) -> dict[str, PollView]:
+def _polls(conn: sqlite3.Connection, forms: list[str], poll_ids: list[str], own: set[str]) -> dict[str, PollView]:
     """Poll options and live tally straight from the store (poll_options, poll_current_votes): no bridge call."""
     if not poll_ids or not _table_exists(conn, "poll_options"):
         return {}
     options: dict[str, list[str]] = {}
+    limits: dict[str, int] = {}
+    limit = "selectable_count" if "selectable_count" in _columns(conn, "poll_options") else "NULL"
     for row in conn.execute(
-        f"SELECT message_id, option_name FROM poll_options WHERE message_id IN ({_marks(poll_ids)})"
+        f"SELECT message_id, option_name, {limit} FROM poll_options WHERE message_id IN ({_marks(poll_ids)})"
         f" AND chat_jid IN ({_marks(forms)}) ORDER BY option_index",
         [*poll_ids, *forms],
     ):
         options.setdefault(row[0], []).append(row[1])
+        limits[row[0]] = row[2] or 0
     tallies: dict[str, dict[str, int]] = {}
     voters: dict[str, int] = {}
+    mine: dict[str, set[str]] = {}
     if _table_exists(conn, "poll_current_votes"):
-        for pid, encoded in conn.execute(
-            f"SELECT poll_message_id, selected_options FROM poll_current_votes"
+        for pid, voter, encoded in conn.execute(
+            f"SELECT poll_message_id, voter_jid, selected_options FROM poll_current_votes"
             f" WHERE poll_message_id IN ({_marks(poll_ids)}) AND chat_jid IN ({_marks(forms)})",
             [*poll_ids, *forms],
         ):
@@ -1060,11 +1066,16 @@ def _polls(conn: sqlite3.Connection, forms: list[str], poll_ids: list[str]) -> d
             if not isinstance(picked, list) or not picked:
                 continue  # a retracted vote
             voters[pid] = voters.get(pid, 0) + 1
+            if _bare(voter) in own:
+                mine.setdefault(pid, set()).update(str(name) for name in picked)
             for name in picked:
                 tallies.setdefault(pid, {})[str(name)] = tallies.get(pid, {}).get(str(name), 0) + 1
     return {
         pid: PollView(
-            "", [PollOption(o, tallies.get(pid, {}).get(o, 0)) for o in options.get(pid, [])], voters.get(pid, 0)
+            "",
+            [PollOption(o, tallies.get(pid, {}).get(o, 0), o in mine.get(pid, ())) for o in options.get(pid, [])],
+            voters.get(pid, 0),
+            limits.get(pid, 0),
         )
         for pid in poll_ids
     }
@@ -1147,6 +1158,7 @@ def _build(conn: sqlite3.Connection, forms: list[str], rows: list[tuple]) -> lis
         conn,
         forms,
         [r[0] for r in live if not r[7] and (r[4] or "").startswith("[Poll: ") and (r[4] or "").endswith("]")],
+        own,
     )
     reactions = _reactions(conn, forms, [r[0] for r in live], own)
     ticks = _ticks(conn, [(r[0], r[0], forms) for r in live if r[6] and not r[15]])

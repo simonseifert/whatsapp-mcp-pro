@@ -86,7 +86,7 @@ func ExtractTextContent(msg *waE2E.Message) string {
 	}
 
 	// Poll
-	if poll := msg.GetPollCreationMessage(); poll != nil {
+	if poll := pollCreation(msg); poll != nil {
 		if q := poll.GetName(); q != "" {
 			return fmt.Sprintf("[Poll: %s]", q)
 		}

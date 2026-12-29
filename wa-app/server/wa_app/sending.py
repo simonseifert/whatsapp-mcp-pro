@@ -605,6 +605,74 @@ def edit_message(settings: Settings, appconn: sqlite3.Connection, jid: str, mess
     return Outcome(200, {"ok": True})
 
 
+MAX_POLL_OPTIONS = 12  # WhatsApp's own limits
+MAX_POLL_QUESTION = 255
+MAX_POLL_OPTION = 100
+
+
+def send_poll(settings: Settings, appconn: sqlite3.Connection, jid: str, body: object) -> Outcome:
+    """Blocking: create a poll in this chat."""
+    if not isinstance(body, dict):
+        return _bad("Bad request", 400)
+    key = valid_key(body.get("client_key"))
+    if key is None:
+        return _bad("client_key must be a UUID")
+    question, options, multi = body.get("question"), body.get("options"), body.get("multi", False)
+    if not isinstance(question, str) or not question.strip():
+        return _bad("The poll needs a question")
+    if not isinstance(options, list) or not all(isinstance(o, str) for o in options) or not isinstance(multi, bool):
+        return _bad("Bad request", 400)
+    # One line each: the question is stored as "[Poll: ...]" and votes are matched by the exact option text.
+    question = " ".join(question.split())
+    options = [text for text in (" ".join(o.split()) for o in options) if text]
+    if not 2 <= len(options) <= MAX_POLL_OPTIONS:
+        return _bad(f"A poll needs 2 to {MAX_POLL_OPTIONS} options")
+    if len(set(options)) != len(options):
+        return _bad("Two options are the same")
+    if len(question) > MAX_POLL_QUESTION or any(len(o) > MAX_POLL_OPTION for o in options):
+        return _bad("The question or an option is too long")
+    ro = store.open_ro(settings)
+    try:
+        with appdb.db_lock:
+            chat = store.get_chat(ro, appconn, jid)
+    finally:
+        ro.close()
+    if chat is None:
+        return _bad("Chat not found", 404)
+    result = _call(mcp_lib.create_poll, _recipient_for(appconn, key, chat.jid), question, options, multi, key)
+    if not result.get("success"):
+        return map_failure(result)
+    return Outcome(200, {"ok": True, "message_id": result.get("message_id")})
+
+
+def vote(settings: Settings, appconn: sqlite3.Connection, jid: str, message_id: str, body: object) -> Outcome:
+    """Blocking: set our whole answer on a poll of this chat; an empty list takes it back."""
+    if not isinstance(body, dict):
+        return _bad("Bad request", 400)
+    key = valid_key(body.get("client_key"))
+    if key is None:
+        return _bad("client_key must be a UUID")
+    options = body.get("options")
+    if not isinstance(options, list) or not all(isinstance(o, str) for o in options):
+        return _bad("options must be a list")
+    found = _lookup(settings, appconn, jid, message_id)
+    if isinstance(found, Outcome):
+        return found
+    chat, message = found
+    if message.poll is None or not message.poll.options or not message.actionable or message.deleted:
+        return _bad("You can't vote on that message")
+    known = {o.text for o in message.poll.options}
+    if len(set(options)) != len(options) or not known.issuperset(options):
+        return _bad("That is not an option of this poll")
+    if message.poll.max_choices and len(options) > message.poll.max_choices:
+        return _bad("Too many options for this poll")
+    result = _call(mcp_lib.vote_poll, message.chat_jid, message.id, options, key)
+    if not result.get("success"):
+        return map_failure(result)
+    _announce_change(message, chat)
+    return Outcome(200, {"ok": True})
+
+
 def revoke_message(settings: Settings, appconn: sqlite3.Connection, jid: str, message_id: str, body: object) -> Outcome:
     """Blocking: delete one of our own messages for everyone, at most REVOKE_WINDOW seconds after it was sent."""
     if not isinstance(body, dict):

@@ -85,6 +85,7 @@ func (s *Server) registerHandlers() {
 
 	// Phase 3: Polls
 	http.HandleFunc("/api/poll/create", SecureMiddleware(s.handleCreatePoll))
+	http.HandleFunc("/api/poll/vote", SecureMiddleware(s.handleVotePoll))
 	http.HandleFunc("/api/poll/results", SecureMiddleware(s.handleGetPollResults))
 
 	// Phase 4: History Sync

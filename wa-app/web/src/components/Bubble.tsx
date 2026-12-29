@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react'
+import type { SendResult } from '../api'
 import type { MessageView } from '../api-types'
 import { formatBytes, formatClock } from '../format'
 import { ContactCard } from './ContactCard'
@@ -53,6 +54,8 @@ type Props = {
   onReply?: () => void
   /** Long press or right click. */
   onMenu?: () => void
+  /** Votes on the poll in this message. Absent: the poll can only be read. */
+  onVote?: (options: string[]) => Promise<SendResult>
 }
 
 const LONG_PRESS_MS = 450
@@ -116,6 +119,7 @@ export function Bubble({
   onDismiss,
   onReply,
   onMenu,
+  onVote,
 }: Props) {
   const side = m.from_me ? 'me' : 'them'
   const gestures = useGestures(onReply, onMenu)
@@ -176,7 +180,7 @@ export function Bubble({
             )}
             {m.media && <Media chat={m.chat_jid} id={m.id} media={m.media} />}
             {delivery?.upload && <UploadRow upload={delivery.upload} state={delivery.state} />}
-            {m.poll && <Poll poll={m.poll} />}
+            {m.poll && <Poll poll={m.poll} onVote={onVote} />}
             {m.contact_cards?.map((card, i) => (
               <ContactCard key={i} card={card} />
             ))}

@@ -156,6 +156,11 @@ func runMigrations(db *sql.DB) error {
 			sql:  `ALTER TABLE messages ADD COLUMN mentioned_jids TEXT`,
 		},
 		{
+			// How many options one person may pick (migrations/016).
+			name: "selectable_count",
+			sql:  `ALTER TABLE poll_options ADD COLUMN selectable_count INTEGER`,
+		},
+		{
 			// Phone-offline tracking; see PhoneStatus. CREATE IF NOT EXISTS is
 			// idempotent, so it never hits the duplicate-column check below.
 			name: "phone_status",
@@ -240,6 +245,7 @@ func createTables(db *sql.DB) error {
 			chat_jid TEXT NOT NULL,
 			option_index INTEGER NOT NULL,
 			option_name TEXT NOT NULL,
+			selectable_count INTEGER,
 			PRIMARY KEY (message_id, chat_jid, option_index)
 		);
 

@@ -20,6 +20,11 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M16 9.5l5 5M21 9.5l-5 5" />
     </>
   ),
+  poll: (
+    <>
+      <path d="M4 6h10M4 12h16M4 18h6" />
+    </>
+  ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   checks: (
     <>

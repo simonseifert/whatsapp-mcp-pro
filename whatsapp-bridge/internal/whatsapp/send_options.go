@@ -54,6 +54,15 @@ type PollOptions struct {
 	BeforeDispatch func(string) // see SendOptions.BeforeDispatch
 }
 
+// VoteOptions describes our own vote for VotePollWithOptions.
+type VoteOptions struct {
+	ChatJID        string
+	PollID         string
+	Options        []string     // the whole selection; empty takes the vote back
+	MessageID      string       // see SendOptions.MessageID
+	BeforeDispatch func(string) // see SendOptions.BeforeDispatch
+}
+
 // checkAllowlist applies the WHATSAPP_ALLOWLIST_JIDS safety gate to any
 // outgoing message, not just /api/send: reactions, polls, edits and deletes
 // all put a protocol message in the recipient's chat, and an autonomous sender
