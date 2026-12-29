@@ -5,6 +5,7 @@ import { setOpenChat } from '../live'
 import type { ChatDetail, DraftView, MessageView, QuoteView } from '../api-types'
 import { Avatar } from '../components/Avatar'
 import { Bubble } from '../components/Bubble'
+import { ChatInfoSheet } from '../components/ChatInfoSheet'
 import { ChatMenu } from '../components/ChatMenu'
 import { ListSheet } from '../components/ListSheet'
 import { ChatAiSheet } from '../components/ChatAiSheet'
@@ -126,6 +127,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   const [menuOpen, setMenuOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [listsOpen, setListsOpen] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
   const [attached, setAttached] = useState<File | null>(null)
   const [searching, setSearching] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
@@ -337,12 +339,23 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
         <Link className="iconbtn back-btn" to="/" aria-label="Back to chats">
           <Icon name="back" size={24} />
         </Link>
-        {chat && <Avatar name={chat.name} src={chat.avatar_url} kind={chat.kind} />}
-        <div className="who">
-          <h1 className="gname" dir="auto">
-            {chat?.name ?? ''}
-          </h1>
-          {detail?.members_line && <div className="mem">{detail.members_line}</div>}
+        <div className="who-wrap">
+          {chat && <Avatar name={chat.name} src={chat.avatar_url} kind={chat.kind} />}
+          <div className="who">
+            <h1 className="gname" dir="auto">
+              {chat?.name ?? ''}
+            </h1>
+            {detail?.members_line && <div className="mem">{detail.members_line}</div>}
+          </div>
+          {chat && (
+            <button
+              className="who-btn"
+              type="button"
+              aria-label="Chat info"
+              aria-haspopup="dialog"
+              onClick={() => setInfoOpen(true)}
+            />
+          )}
         </div>
         {chat && (
           <button
@@ -447,6 +460,10 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
             void state.change(patch)
           }}
           onClose={() => setMenuOpen(false)}
+          onInfo={() => {
+            setMenuOpen(false)
+            setInfoOpen(true)
+          }}
           onSearch={() => {
             setMenuOpen(false)
             setSearching(true)
@@ -458,6 +475,16 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
           onAi={() => {
             setMenuOpen(false)
             setAiOpen(true)
+          }}
+        />
+      )}
+      {infoOpen && (
+        <ChatInfoSheet
+          jid={chatJid}
+          onClose={() => setInfoOpen(false)}
+          onPhoto={(id) => {
+            setInfoOpen(false)
+            void jumpTo(id)
           }}
         />
       )}

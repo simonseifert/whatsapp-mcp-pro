@@ -13,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from . import appdb, auth, history, lists, live, media, push, quick_replies, search, sending, store, transcripts
+from . import appdb, auth, history, info, lists, live, media, push, quick_replies, search, sending, store, transcripts
 from .ai import backends as ai_llm
 from .ai import config as ai_config
 from .ai import context as ai_context_store
@@ -345,6 +345,23 @@ def routes(
             return JSONResponse({"chat": asdict(chat), "members_line": store.members_line(ro, chat.jid)})
 
         return with_store(work)
+
+    async def chat_info(request: Request) -> Response:
+        """What the info panel shows. A group's members come from the bridge; without it the rest still answers."""
+        jid = request.path_params["jid"]
+
+        def work(ro: sqlite3.Connection) -> Response:
+            chat = store.get_chat(ro, conn, jid) or store.direct_chat_for(ro, conn, jid)
+            if chat is None:
+                return _error(404, "Chat not found")
+            body: dict = {"chat": asdict(chat), "photos": info.photos(ro, chat.jid), "contact": None, "group": None}
+            if chat.kind == "private":
+                body["contact"] = info.contact(ro, chat.jid)
+            elif chat.kind in store.GROUP_KINDS:
+                body["group"] = info.group(ro, chat.jid)
+            return JSONResponse(body)
+
+        return await run_in_threadpool(with_store, work)
 
     async def history_coverage(request: Request) -> Response:
         def work(ro: sqlite3.Connection) -> Response:
@@ -917,6 +934,7 @@ def routes(
         Route("/api/history/cancel", history_cancel, methods=["POST"]),
         Route("/api/chats/{jid}/history", chat_history, methods=["POST"]),
         Route("/api/chats/{jid}", chat_detail, methods=["GET"]),
+        Route("/api/chats/{jid}/info", chat_info, methods=["GET"]),
         Route("/api/chats/{jid}/read", chat_read, methods=["POST"]),
         Route("/api/chats/{jid}/send", chat_send, methods=["POST"]),
         Route("/api/chats/{jid}/media", chat_media, methods=["POST"]),

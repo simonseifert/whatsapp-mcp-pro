@@ -126,7 +126,7 @@ describe('Chat with a draft', () => {
     opener.focus()
     fireEvent.click(opener)
     expect(screen.getByRole('dialog', { name: 'Chat actions' }).getAttribute('aria-modal')).toBe('true')
-    expect(document.activeElement?.textContent).toContain('AI drafts')
+    expect(document.activeElement?.textContent).toContain('Info')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Chat actions' })).toBeNull()
     expect(document.activeElement).toBe(opener)

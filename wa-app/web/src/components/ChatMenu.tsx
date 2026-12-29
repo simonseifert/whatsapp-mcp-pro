@@ -15,6 +15,7 @@ const MUTE_CHOICES = [
 export function ChatMenu({
   state,
   onChange,
+  onInfo,
   onAi,
   onSearch,
   onLists,
@@ -22,6 +23,7 @@ export function ChatMenu({
 }: {
   state?: ChatMenuState
   onChange?: (patch: ChatStatePatch) => void
+  onInfo?: () => void
   onAi?: () => void
   onSearch?: () => void
   onLists?: () => void
@@ -49,6 +51,12 @@ export function ChatMenu({
           </>
         ) : (
           <>
+            {onInfo && (
+              <button className="menu-item" type="button" onClick={onInfo}>
+                <Icon name="person" size={20} />
+                Info
+              </button>
+            )}
             {onAi && (
               <button className="menu-item" type="button" onClick={onAi}>
                 <Icon name="sparkle" size={20} />

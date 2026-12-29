@@ -6,6 +6,12 @@ All notable changes to this fork are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- wa-app: contact and group info. Tap the name at the top of a chat (or Info in its menu) for the picture, phone
+  number, group description, members with admins marked, and recent photos. A member opens their chat, a photo jumps
+  to its message. Only photos already stored are listed. It shows only: leaving, blocking and editing are not there.
+
 ### Upstream sync and health pass (2026-12-29)
 
 Reviewed FelixIsaac/whatsapp-mcp-extended up to 71bef7a (27 commits).
