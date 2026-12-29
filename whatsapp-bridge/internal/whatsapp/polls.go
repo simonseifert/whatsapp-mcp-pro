@@ -127,8 +127,8 @@ func checkVote(options, selected []string, selectable int) error {
 	return nil
 }
 
-// pollInfo describes a stored poll the way its vote must be encrypted: under the sender form
-// (phone or LID) its secret was saved with, because that form is part of the key.
+// pollInfo describes a stored poll the way its vote must be encrypted. The form of the sender
+// (phone or LID) matters: it decides which of our own two addresses the vote is signed with.
 func (c *Client) pollInfo(ctx context.Context, messageStore *database.MessageStore, chat types.JID, chatJID, pollID string) (*types.MessageInfo, error) {
 	stored, fromMe, err := messageStore.GetMessageSender(pollID, chatJID)
 	if err != nil {
@@ -153,6 +153,17 @@ func (c *Client) pollInfo(ctx context.Context, messageStore *database.MessageSto
 			return nil, fmt.Errorf("look up poll key: %w", err)
 		}
 		if secret != nil {
+			// BuildPollVote signs with our LID or our phone number to match this sender, and the
+			// reader checks it against the form our message arrives under. One-to-one messages
+			// always go out under our LID, so there the sender has to be named by LID too; the
+			// key lookup still finds the secret, whichever form it was saved under.
+			if chat.Server != types.GroupServer && realSender.Server == types.DefaultUserServer {
+				if fromMe {
+					realSender = c.Store.GetLID().ToNonAD()
+				} else if lid, err := c.Store.GetAltJID(ctx, realSender); err == nil && !lid.IsEmpty() {
+					realSender = lid.ToNonAD()
+				}
+			}
 			return &types.MessageInfo{
 				MessageSource: types.MessageSource{
 					Chat: chat, Sender: realSender, IsFromMe: fromMe, IsGroup: chat.Server == types.GroupServer,

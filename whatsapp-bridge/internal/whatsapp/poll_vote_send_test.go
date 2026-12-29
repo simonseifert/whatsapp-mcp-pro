@@ -188,3 +188,68 @@ func TestVotesOfOnePersonCountOnce(t *testing.T) {
 		t.Errorf("votes = %+v, want one voter with Sat", votes)
 	}
 }
+
+// One-to-one: the bridge files the chat under the phone number, WhatsApp delivers under LIDs, and the
+// poll's secret may be saved under either. The vote always leaves under our LID and must be readable.
+func TestVoteInAOneToOneChatIsReadableWhicheverFormTheKeyHas(t *testing.T) {
+	myPN, myLID := types.NewJID("111111", types.DefaultUserServer), types.NewJID("911111", types.HiddenUserServer)
+	herPN, herLID := types.NewJID("333333", types.DefaultUserServer), types.NewJID("933333", types.HiddenUserServer)
+	for name, form := range map[string]struct{ chat, sender types.JID }{
+		"saved under LIDs":          {herLID, herLID},
+		"saved under phone numbers": {herPN, herPN},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			store, err := database.NewMessageStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = store.Close() })
+			ctx := context.Background()
+			container, err := sqlstore.New(ctx, "sqlite3", "file:"+t.TempDir()+"/t.db?_foreign_keys=on", waLog.Noop)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = container.Close() })
+			mine, hers := pollTestDevice(t, container, myPN, myLID), pollTestDevice(t, container, herPN, herLID)
+			if err := mine.Store.LIDs.PutLIDMapping(ctx, herLID, herPN); err != nil {
+				t.Fatal(err)
+			}
+			c := &Client{Client: mine, logger: waLog.Noop}
+
+			created := hers.BuildPollCreation("When?", []string{"Fri", "Sat"}, 1)
+			secret := created.GetMessageContextInfo().GetMessageSecret()
+			if err := mine.Store.MsgSecrets.PutMessageSecret(ctx, form.chat, form.sender, "POLL1", secret); err != nil {
+				t.Fatal(err)
+			}
+			if err := hers.Store.MsgSecrets.PutMessageSecret(ctx, myLID, form.sender, "POLL1", secret); err != nil {
+				t.Fatal(err)
+			}
+			c.HandleMessage(store, nil, &events.Message{
+				Info: types.MessageInfo{
+					MessageSource: types.MessageSource{Chat: herLID, Sender: herLID, SenderAlt: herPN},
+					ID:            "POLL1", Timestamp: time.Unix(1_800_000_000, 0),
+				},
+				Message: &waE2E.Message{PollCreationMessageV3: created.GetPollCreationMessage()},
+			})
+
+			msg, se := c.buildVote(ctx, store, herPN, VoteOptions{ChatJID: herPN.String(), PollID: "POLL1", Options: []string{"Sat"}})
+			if se != nil {
+				t.Fatalf("buildVote: %v", se)
+			}
+			// She made the poll, so on her side the key says "from me" and names her own message.
+			key := msg.GetPollUpdateMessage().GetPollCreationMessageKey()
+			key.RemoteJID, key.FromMe = new(form.sender.String()), new(false)
+			vote, err := hers.DecryptPollVote(ctx, &events.Message{
+				Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: myLID, Sender: myLID}, ID: "VOTE1"},
+				Message: msg,
+			})
+			if err != nil {
+				t.Fatalf("she cannot read the vote: %v", err)
+			}
+			if got := matchSelectedOptions([]string{"Fri", "Sat"}, vote.GetSelectedOptions()); !reflect.DeepEqual(got, []string{"Sat"}) {
+				t.Errorf("she reads %v", got)
+			}
+		})
+	}
+}
