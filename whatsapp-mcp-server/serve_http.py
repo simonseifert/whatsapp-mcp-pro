@@ -26,12 +26,18 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import threading
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
     from lib.oauth import OAuthConfig, OAuthGuard
+
+# Once told to stop, open requests get GRACE_SECONDS; after EXIT_SECONDS the process is gone whatever still runs.
+GRACE_SECONDS = 3
+EXIT_SECONDS = 5
 
 
 def static_tokens(env: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -274,13 +280,34 @@ def build_app(
     return OAuthRouter(scoped, build_oauth_app(provider), guard.paths, hosts)
 
 
+def serve(app: Any, host: str, port: int) -> int:
+    """Run until told to stop, and then stop within EXIT_SECONDS.
+
+    Left alone, a stop waits for every open request and tool call. One that never ends (a client that went to sleep,
+    a bridge that does not answer) kept the port closed for 90 s, until systemd killed the server.
+    """
+    import uvicorn
+
+    class Server(uvicorn.Server):
+        def handle_exit(self, sig, frame):
+            if not self.should_exit:
+                deadline = threading.Timer(EXIT_SECONDS, os._exit, args=(0,))
+                deadline.daemon = True
+                deadline.start()
+            super().handle_exit(sig, frame)
+
+    server = Server(
+        uvicorn.Config(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=GRACE_SECONDS)
+    )
+    server.run()
+    return 0 if server.started else 3  # 3: what uvicorn.run() exits with when it could not start
+
+
 if __name__ == "__main__":
     # The pro toolsets (audio, recall) are opt-in so the default stdio
     # surface matches upstream's curated one; the shared server wants
     # everything. Must be set before main is imported.
     os.environ.setdefault("WHATSAPP_MCP_TOOLSETS", "all")
-
-    import uvicorn
 
     from lib.oauth import OAuthConfig as _OAuthConfig
     from lib.recall import start_periodic_indexing
@@ -306,4 +333,4 @@ if __name__ == "__main__":
     start_periodic_indexing(int(os.environ.get("RECALL_INDEX_INTERVAL", "600")))
 
     app = build_app(mcp, host=host, port=port, tokens=static_tokens(), oauth_config=oauth_config)
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    sys.exit(serve(app, host, port))
