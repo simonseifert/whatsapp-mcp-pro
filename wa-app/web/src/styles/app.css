@@ -1322,6 +1322,51 @@ input {
   overflow-wrap: anywhere;
 }
 
+.translation {
+  margin-top: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.translation p {
+  margin: 0;
+}
+
+.translation .txt {
+  display: block;
+}
+
+.tolang {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tolang .ic {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}
+
+.translation select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: var(--spacing-touch);
+  max-width: 100%;
+  padding: 0 22px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* smaller makes iOS zoom in */
+  font-weight: var(--font-weight-meta);
+}
+
+.translation option {
+  background: var(--bg);
+  color: var(--fg);
+}
+
 .verr {
   margin: 0;
   font-size: var(--text-meta);

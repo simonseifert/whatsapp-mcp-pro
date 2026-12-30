@@ -18,6 +18,9 @@ type Props = {
   onRevoke?: () => void
   onStar?: () => void
   onForward?: () => void
+  /** Shows the message in another language, or hides that again. */
+  onTranslate?: () => void
+  translated?: boolean
   /** The clock for the time limits; tests pin it. */
   now?: number
 }
@@ -36,6 +39,8 @@ export function MessageMenu({
   onRevoke,
   onStar,
   onForward,
+  onTranslate,
+  translated = false,
   now: clock,
 }: Props) {
   const [opened] = useState(() => Date.now()) // the menu's own moment: fixed while it is open
@@ -73,6 +78,12 @@ export function MessageMenu({
           <button className="menu-item" type="button" onClick={onCopy}>
             <Icon name="copy" size={20} />
             Copy
+          </button>
+        )}
+        {m.text && !m.deleted && onTranslate && (
+          <button className="menu-item" type="button" onClick={onTranslate}>
+            <Icon name="translate" size={20} />
+            {translated ? 'Hide translation' : 'Translate'}
           </button>
         )}
         {m.actionable && !m.system && !m.deleted && onStar && (

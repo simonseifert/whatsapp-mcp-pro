@@ -119,6 +119,8 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   // my star taps not yet seen in the loaded messages, and the last failure.
   const [editingId, setEditingId] = useState<string | null>(null)
   const [revoking, setRevoking] = useState<string | null>(null)
+  // Message id -> its text when I asked for a translation: an edit since then must not be sent off by itself.
+  const [translating, setTranslating] = useState<Record<string, string>>({})
   const [forwardIds, setForwardIds] = useState<string[] | null>(null)
   const [starOverride, setStarOverride] = useState<Record<string, boolean>>({})
   const [actionError, setActionError] = useState<string | null>(null)
@@ -462,6 +464,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
                 tail={item.tail}
                 rise={key === riseKey}
                 flash={m.id === flashId}
+                translate={!!m.text && translating[m.id] === m.text}
                 delivery={
                   pending && {
                     state: pending.status,
@@ -576,6 +579,12 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
           onStar={() => {
             setMenuId(null)
             void toggleStar(menuMessage)
+          }}
+          translated={!!menuMessage.text && translating[menuMessage.id] === menuMessage.text}
+          onTranslate={() => {
+            setMenuId(null)
+            const { id, text } = menuMessage
+            setTranslating((was) => ({ ...was, [id]: was[id] === text ? '' : (text ?? '') }))
           }}
           onForward={() => {
             setMenuId(null)

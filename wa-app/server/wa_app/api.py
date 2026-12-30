@@ -33,7 +33,7 @@ from . import (
 from .ai import backends as ai_llm
 from .ai import config as ai_config
 from .ai import context as ai_context_store
-from .ai import drafts, learning, policy, summary
+from .ai import drafts, learning, policy, summary, translate
 from .config import Settings
 from .tokens import token_hash
 
@@ -953,6 +953,36 @@ def routes(
             {"points": [asdict(p) for p in points], "messages": len(source.ids), "since_iso": source.since_iso}
         )
 
+    async def message_translate(request: Request) -> Response:
+        """One message in another language. A POST for the same reasons as the summary."""
+        if worker is None:
+            return _error(503, "Translation unavailable")
+        body = await body_of(request)
+        to = body.get("to") if isinstance(body, dict) else None
+        if not isinstance(to, str) or to not in translate.LANGUAGES:
+            return _error(422, "'to' must be one of " + ", ".join(translate.LANGUAGES))
+
+        def canonical(ro: sqlite3.Connection) -> Response | str:
+            chat = store.get_chat(ro, conn, request.path_params["jid"])
+            return chat.jid if chat else _error(404, "Chat not found")
+
+        try:
+            jid = await run_in_threadpool(with_store, canonical)
+            if isinstance(jid, Response):
+                return jid
+            text = await worker.translate(jid, request.path_params["id"], to)
+        except drafts.Busy:
+            return _error(409, "Already working on it")
+        except translate.CannotTranslate as exc:
+            return _error(422, str(exc))
+        except policy.Refused as exc:
+            return _error(409, exc.reason)
+        except ai_llm.BackendError as exc:
+            return _error(502, str(exc))
+        except sqlite3.Error:
+            return _error(503, "Message store unavailable")
+        return JSONResponse({"text": text})
+
     async def draft_dismiss(request: Request) -> Response:
         try:
             draft_id = int(request.path_params["id"])
@@ -1028,6 +1058,7 @@ def routes(
         Route("/api/chats/{jid}/react", chat_react, methods=["POST"]),
         Route("/api/chats/{jid}/poll", chat_poll, methods=["POST"]),
         Route("/api/chats/{jid}/messages/{id}/vote", message_vote, methods=["POST"]),
+        Route("/api/chats/{jid}/messages/{id}/translate", message_translate, methods=["POST"]),
         Route("/api/chats/{jid}/messages/{id}/edit", message_edit, methods=["POST"]),
         Route("/api/chats/{jid}/messages/{id}/revoke", message_revoke, methods=["POST"]),
         Route("/api/chats/{jid}/state", chat_state, methods=["POST"]),
