@@ -1,6 +1,7 @@
 """Reactions belong to the message they are on: never a bubble, an unread message or a search hit of their own."""
 
 import sqlite3
+from collections.abc import Iterator
 
 import pytest
 from starlette.testclient import TestClient
@@ -10,9 +11,11 @@ from tests.test_live import add, bridge, now
 from wa_app import appdb, live, search, store, unread
 from wa_app.config import Settings
 
+Conns = tuple[sqlite3.Connection, sqlite3.Connection]
+
 
 @pytest.fixture
-def conns(settings: Settings):
+def conns(settings: Settings) -> Iterator[Conns]:
     ro = store.open_ro(settings)
     app = appdb.connect(settings)
     yield ro, app
@@ -28,13 +31,13 @@ def react(db: sqlite3.Connection, chat: str, target: str, who: str, emoji: str, 
     db.commit()
 
 
-def row(conns, jid: str) -> store.ChatSummary:
+def row(conns: Conns, jid: str) -> store.ChatSummary:
     chat = store.get_chat(*conns, jid)
     assert chat is not None
     return chat
 
 
-def test_a_reaction_changes_only_the_preview(settings: Settings, conns) -> None:
+def test_a_reaction_changes_only_the_preview(settings: Settings, conns: Conns) -> None:
     before = row(conns, fx.ANA)
     shown = [m.id for m in store.list_messages(conns[0], fx.ANA)]
     with bridge(settings) as db:
@@ -49,7 +52,7 @@ def test_a_reaction_changes_only_the_preview(settings: Settings, conns) -> None:
     assert [m.id for m in store.list_messages(conns[0], fx.ANA)] == shown
 
 
-def test_who_reacted(settings: Settings, conns) -> None:
+def test_who_reacted(settings: Settings, conns: Conns) -> None:
     with bridge(settings) as db:
         react(db, fx.EKIPA, "E13", fx.NIKOLA, "😂")
     nikola = row(conns, fx.EKIPA).last_message.preview
@@ -59,7 +62,7 @@ def test_who_reacted(settings: Settings, conns) -> None:
     assert row(conns, fx.EKIPA).last_message.preview == "You reacted ❤️ to: “🎤 Voice message”"
 
 
-def test_reaction_to_a_deleted_or_unknown_message(settings: Settings, conns) -> None:
+def test_reaction_to_a_deleted_or_unknown_message(settings: Settings, conns: Conns) -> None:
     with bridge(settings) as db:
         react(db, fx.EKIPA, "E04", fx.ME, "😮")
     assert row(conns, fx.EKIPA).last_message.preview == "You reacted 😮 to a message"  # never the deleted text
@@ -68,7 +71,7 @@ def test_reaction_to_a_deleted_or_unknown_message(settings: Settings, conns) -> 
     assert row(conns, fx.ANA).last_message.preview == "Reacted 😮 to a message"
 
 
-def test_a_removed_or_older_reaction_leaves_the_message(settings: Settings, conns) -> None:
+def test_a_removed_or_older_reaction_leaves_the_message(settings: Settings, conns: Conns) -> None:
     before = row(conns, fx.ANA).last_message
     with bridge(settings) as db:
         react(db, fx.ANA, before.id, fx.ANA, "")
@@ -78,7 +81,7 @@ def test_a_removed_or_older_reaction_leaves_the_message(settings: Settings, conn
     assert row(conns, fx.ANA).last_message == before
 
 
-def test_live_updates_the_row_and_sends_no_message(settings: Settings, conns) -> None:
+def test_live_updates_the_row_and_sends_no_message(settings: Settings, conns: Conns) -> None:
     target = row(conns, fx.ANA).last_message.id
     poller = live.Poller(settings)
     poller.poll_once()
@@ -91,7 +94,7 @@ def test_live_updates_the_row_and_sends_no_message(settings: Settings, conns) ->
     assert chat["last_message"]["reaction"] is True
 
 
-def test_search_forgets_reactions_indexed_before(settings: Settings, conns) -> None:
+def test_search_forgets_reactions_indexed_before(settings: Settings, conns: Conns) -> None:
     ro, app = conns
     search.index_messages(app, ro)
     app.execute("DELETE FROM meta WHERE key=?", (search.META_NO_REACTIONS,))  # an index from an older version
@@ -103,7 +106,7 @@ def test_search_forgets_reactions_indexed_before(settings: Settings, conns) -> N
     assert not app.execute("SELECT 1 FROM msg_fts WHERE body LIKE '[Reaction%'").fetchone()
 
 
-def test_reactions_are_not_my_writing(settings: Settings, conns) -> None:
+def test_reactions_are_not_my_writing(settings: Settings, conns: Conns) -> None:
     with bridge(settings) as db:
         add(db, fx.ANA, "MINE", "[Reaction: ❤️]", from_me=True)
         db.commit()
@@ -137,7 +140,7 @@ def test_a_custom_list_keeps_its_channel(logged_in: TestClient) -> None:
         "[Reaction: да]",
     ],
 )
-def test_a_typed_look_alike_is_a_message(settings: Settings, conns, typed: str) -> None:
+def test_a_typed_look_alike_is_a_message(settings: Settings, conns: Conns, typed: str) -> None:
     ro, app = conns
     unread_before = row(conns, fx.ANA).unread
     with bridge(settings) as db:
@@ -151,7 +154,7 @@ def test_a_typed_look_alike_is_a_message(settings: Settings, conns, typed: str) 
     assert app.execute("SELECT 1 FROM msg_fts WHERE message_id='TYPED'").fetchone()
 
 
-def test_a_photo_captioned_like_a_reaction_is_a_message(settings: Settings, conns) -> None:
+def test_a_photo_captioned_like_a_reaction_is_a_message(settings: Settings, conns: Conns) -> None:
     with bridge(settings) as db:
         add(db, fx.ANA, "PHOTO", "[Reaction: 👍]")
         db.execute("UPDATE messages SET media_type='image' WHERE id='PHOTO'")
@@ -160,7 +163,7 @@ def test_a_photo_captioned_like_a_reaction_is_a_message(settings: Settings, conn
 
 
 @pytest.mark.parametrize("emoji", ["", "👍🏽", "❤️", "❤", "👨‍👩‍👧", "🇭🇷", "☀️", "©️", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"])
-def test_every_kind_of_emoji_is_a_reaction(settings: Settings, conns, emoji: str) -> None:
+def test_every_kind_of_emoji_is_a_reaction(settings: Settings, conns: Conns, emoji: str) -> None:
     with bridge(settings) as db:
         add(db, fx.ANA, "RX", f"[Reaction: {emoji}]")
         db.commit()
