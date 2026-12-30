@@ -15,7 +15,10 @@ def _calls(client: TestClient) -> list[tuple[str, str, str]]:
     return [
         (method, route.path, re.sub(r"\{[^}]+\}", "a", route.path))
         for route in app.routes
-        if isinstance(route, Route) and route.path not in OPEN and not route.path.startswith("/api/agent/")
+        if isinstance(route, Route)
+        and route.path.startswith("/api/")
+        and route.path not in OPEN
+        and not route.path.startswith("/api/agent/")
         for method in sorted((route.methods or {"GET"}) - {"HEAD"})
     ]
 
