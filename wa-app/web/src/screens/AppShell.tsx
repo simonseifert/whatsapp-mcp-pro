@@ -6,7 +6,8 @@ import { TabBar } from '../components/TabBar'
 import { UpdateRow } from '../components/UpdateRow'
 import { Chat } from './Chat'
 import { ChatList } from './ChatList'
-import { Placeholder } from './Placeholder'
+import { Calls } from './Calls'
+import { Communities } from './Communities'
 import { Starred } from './Starred'
 import { Search } from './Search'
 import { Settings } from './Settings'
@@ -55,8 +56,8 @@ export function AppShell({ onLogout }: { onLogout: (everywhere: boolean) => void
           <Route path="/search" element={<Search />} />
           <Route path="/starred" element={<Starred />} />
           <Route path="/archived" element={<ChatList archived />} />
-          <Route path="/communities" element={<Placeholder title="Communities" />} />
-          <Route path="/calls" element={<Placeholder title="Calls" />} />
+          <Route path="/communities" element={<Communities />} />
+          <Route path="/calls" element={<Calls />} />
           <Route path="/settings" element={<Settings onLogout={onLogout} />} />
           <Route path="*" element={<ChatList />} />
         </Routes>

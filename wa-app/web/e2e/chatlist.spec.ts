@@ -53,11 +53,16 @@ test('a search by number keeps the chats the server matched', async ({ page }) =
   await expect(page.locator('.row .name')).toHaveText(['Tomo (posao)'])
 })
 
-test('tab bar: later-version tabs and settings', async ({ page }) => {
+test('tab bar: communities, calls and settings', async ({ page }) => {
   await page.getByRole('link', { name: 'Communities' }).click()
-  await expect(page.getByText('Coming in a later version.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Kvart Trsat', exact: true })).toBeVisible()
+  await expect(page.locator('.row .name')).toContainText(['Kvart Trsat · Obavijesti'])
   await page.getByRole('link', { name: 'Calls' }).click()
-  await expect(page.getByText('Coming in a later version.')).toBeVisible()
+  await expect(page.locator('.row')).toHaveCount(3) // Lukas rang twice in a row: one line
+  await expect(page.locator('.row').first()).toContainText('Missed (2)')
+  await page.locator('.row').first().click()
+  await expect(page.getByRole('heading', { name: 'Lukas Brenner' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to chats' }).click()
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByRole('button', { name: 'Log out', exact: true })).toBeVisible()
 })
