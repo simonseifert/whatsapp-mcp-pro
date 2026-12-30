@@ -177,7 +177,8 @@ communities are offered later.
 - Vite + React + Tailwind, a PWA manifest and a service worker (shell cache only; the
   server is the source of truth).
 - `viewport-fit=cover` with safe-area insets, and `visualViewport` for the keyboard.
-- Reconnect and refetch on `visibilitychange`, because iOS kills SSE in the background.
+- A hidden page closes its stream and does nothing. On `visibilitychange` back it reconnects and the server replays what was
+  missed (or asks for a refetch when it cannot). This also covers iOS killing SSE in the background.
 - Layout follows WhatsApp: bottom tabs (Chats, Communities, Calls, Settings), a chats
   list with filter chips, the chat view with bubbles, swipe-to-reply, long-press
   actions, voice-note bubbles with "Show text", and the composer with the draft card.

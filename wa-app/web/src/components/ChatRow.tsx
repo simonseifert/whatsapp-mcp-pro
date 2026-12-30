@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { ChatSummary } from '../api-types'
 import { formatListTime } from '../format'
@@ -18,7 +18,15 @@ function unreadLabel(chat: ChatSummary): string | null {
 const LONG_PRESS_MS = 500
 const MOVE_SLOP_PX = 10
 
-export function ChatRow({ chat: listed, now }: { chat: ChatSummary; now?: Date }) {
+type Props = {
+  chat: ChatSummary
+  now?: Date
+  /** The day it is now: a new day redraws the row, whose time says "Yesterday" or a weekday. */
+  today?: string
+}
+
+/** Memoized: a list refresh redraws only the chats that changed. */
+export const ChatRow = memo(function ChatRow({ chat: listed, now }: Props) {
   const { chat, error, change, dismissError } = useChatState(listed)
   const [menuOpen, setMenuOpen] = useState(false)
   const press = useRef<{ timer: number; x: number; y: number } | null>(null)
@@ -116,4 +124,4 @@ export function ChatRow({ chat: listed, now }: { chat: ChatSummary; now?: Date }
       )}
     </li>
   )
-}
+})

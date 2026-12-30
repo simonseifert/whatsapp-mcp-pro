@@ -80,14 +80,17 @@ test.describe('more than 200 chats', () => {
     await signIn(page)
     await expect(page.locator('.row').first()).toBeVisible()
     await expect(page.locator('.row .name', { hasText: 'Obitelj' })).toBeVisible()
-    await expect(page.locator('.row .name', { hasText: 'Filler 229' })).toHaveCount(0) // beyond the first 200
-    const more = page.waitForResponse((r) => r.url().includes('before='))
-    await page.locator('.pane-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight))
-    await more
-    await expect(page.locator('.row .name', { hasText: 'Filler 229' })).toHaveCount(1)
+    await expect(page.locator('.row .name', { hasText: 'Filler 229' })).toHaveCount(0) // beyond the first page
+    const last = page.locator('.row .name', { hasText: 'Filler 229' })
+    await expect(async () => {
+      await page.locator('.pane-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight))
+      await expect(last).toHaveCount(1, { timeout: 500 })
+    }).toPass({ timeout: 10_000 })
     const names = await page.locator('.row .name').allTextContents()
     expect(new Set(names).size).toBe(names.length) // no chat twice
     expect(names[0]).toBe('Obitelj 🏡') // pinned stay first, on the first page only
-    expect(pages.filter((u) => u.includes('before='))).toHaveLength(1)
+    const cursors = pages.filter((u) => u.includes('before='))
+    expect(cursors.length).toBeGreaterThan(1)
+    expect(new Set(cursors).size).toBe(cursors.length) // no page asked for twice
   })
 })

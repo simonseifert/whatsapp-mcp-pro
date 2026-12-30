@@ -5,7 +5,7 @@ import type { FilterChip } from '../api-types'
 import { ChatRow } from '../components/ChatRow'
 import { FilterChips, type Filter } from '../components/FilterChips'
 import { Icon } from '../components/Icon'
-import { fold } from '../format'
+import { dayKey, fold } from '../format'
 import { MIN_QUERY } from '../snippet'
 import { useChats } from '../useChats'
 
@@ -64,6 +64,7 @@ export function ChatList({ archived = false }: { archived?: boolean }) {
     return () => observer.disconnect()
   }, [hasMore, loaded, loadMore])
 
+  const today = dayKey(new Date().toISOString())
   const showArchivedRow = !archived && filter === 'all' && text.trim() === '' && (data?.archived_count ?? 0) > 0
 
   return (
@@ -141,7 +142,7 @@ export function ChatList({ archived = false }: { archived?: boolean }) {
             </li>
           )}
           {chats.map((chat) => (
-            <ChatRow key={chat.jid} chat={chat} />
+            <ChatRow key={chat.jid} chat={chat} today={today} />
           ))}
         </ul>
       )}

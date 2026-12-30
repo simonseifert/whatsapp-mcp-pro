@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib.metadata
+import re
 import sqlite3
 import time
 from dataclasses import asdict
@@ -22,6 +23,7 @@ from .config import Settings
 from .tokens import token_hash
 
 _DEPTHS = ("year", "3y", "all")
+MAX_CHATS_PAGE = 200
 MEDIA_RETRY_SECONDS = 6 * 3600
 
 
@@ -196,6 +198,9 @@ def routes(
         before = request.query_params.get("before")
         if before is not None and store.parse_ts(before) is None:
             return _error(400, "Bad 'before' timestamp")
+        raw_limit = request.query_params.get("limit", str(MAX_CHATS_PAGE))
+        if not re.fullmatch(r"[0-9]{1,3}", raw_limit) or not 1 <= int(raw_limit) <= MAX_CHATS_PAGE:
+            return _error(400, f"limit must be 1 to {MAX_CHATS_PAGE}")
         try:
             ro = store.open_ro(settings)
         except sqlite3.OperationalError:
@@ -207,6 +212,7 @@ def routes(
                 filter=chat_filter,
                 archived=archived,
                 query=query,
+                limit=int(raw_limit),
                 before=before,
                 keep_ties=True,
             )
@@ -470,7 +476,7 @@ def routes(
 
         return with_store(work)
 
-    def served(path: Path) -> Response:
+    def served(path: Path, max_age: int = 3600) -> Response:
         ctype = media.content_type(path)
         inline = media.is_inline(ctype)
         return FileResponse(
@@ -481,7 +487,7 @@ def routes(
             headers={
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "sandbox; default-src 'none'",
-                "Cache-Control": "private, max-age=3600",
+                "Cache-Control": f"private, max-age={max_age}",
             },
         )
 
@@ -517,12 +523,14 @@ def routes(
         thumb = await run_in_threadpool(media.thumbnail, settings, path)
         if thumb is None:
             return _error(404, "No preview")
-        return served(thumb)
+        return served(thumb, 7 * 86400)  # a message's picture never changes
 
     async def avatar_file(request: Request) -> Response:
         path = await run_in_threadpool(media.avatar, settings, request.path_params["jid"])
         if path is None:
-            return _error(404, "No picture")
+            missing = _error(404, "No picture")
+            missing.headers["Cache-Control"] = "private, max-age=600"  # or every bubble of a sender asks again
+            return missing
         return FileResponse(
             path,
             media_type="image/jpeg",

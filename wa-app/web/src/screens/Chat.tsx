@@ -4,7 +4,7 @@ import { apiFetch, editMessage, revokeMessage, starMessage, votePoll } from '../
 import { setOpenChat } from '../live'
 import type { ChatDetail, DraftView, MessageView, QuoteView } from '../api-types'
 import { Avatar } from '../components/Avatar'
-import { Bubble } from '../components/Bubble'
+import { ChatBubble, type BubbleActions } from '../components/Bubble'
 import { ChatInfoSheet } from '../components/ChatInfoSheet'
 import { ChatMenu } from '../components/ChatMenu'
 import { PollSheet } from '../components/PollSheet'
@@ -18,6 +18,7 @@ import { ForwardSheet } from '../components/ForwardSheet'
 import { MessageMenu } from '../components/MessageMenu'
 import { Icon } from '../components/Icon'
 import { toItems } from '../chatItems'
+import { dayKey } from '../format'
 import {
   clearNotice,
   dismiss,
@@ -80,18 +81,24 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   // Only a message that is now the newest of the chat moves the view: it rises in when the reader is at the bottom,
   // otherwise a "New messages" pill offers the jump. History arriving above it, or anywhere older, does neither.
   const aliases = useRef<Record<string, string>>({})
+  const trimRef = useRef(() => {})
   const onArrival = useCallback((message: MessageView, newest: boolean) => {
     if (!newest) return
-    if (aliases.current[message.id]) return // the bubble I sent is already there: it takes over in place, no rise
     if (atBottom.current) {
       stickToEnd.current = true
-      setRiseKey(`${message.chat_jid}/${message.id}`)
-    } else setUnseen(true)
+      trimRef.current()
+    }
+    if (aliases.current[message.id]) return // the bubble I sent is already there: it takes over in place, no rise
+    if (atBottom.current) setRiseKey(`${message.chat_jid}/${message.id}`)
+    else setUnseen(true)
   }, [])
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const around = params.get('around')
-  const { detail, messages, hasMore, hasNewer, status, loadingOlder, loadOlder, retry: reload } = useChat(jid, onArrival, around)
+  const { detail, messages, hasMore, hasNewer, status, loadingOlder, loadOlder, trim, retry: reload } = useChat(jid, onArrival, around)
+  useEffect(() => {
+    trimRef.current = trim
+  }, [trim])
   const box = useOutbox(jid)
   useEffect(() => {
     aliases.current = box.aliases
@@ -186,6 +193,23 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
       return keep.length === Object.keys(o).length ? o : Object.fromEntries(keep)
     })
   }, [messages])
+  // Stable for the life of the screen, so a bubble redraws only for its own message.
+  const actions = useMemo<BubbleActions>(() => {
+    const keyOf = (m: MessageView) => getBox(jid).pending.find((p) => pendingId(p.key) === m.id)?.key
+    return {
+      retry: (m) => {
+        const key = keyOf(m)
+        if (key) void retry(jid, key)
+      },
+      dismiss: (m) => {
+        const key = keyOf(m)
+        if (key) dismiss(jid, key)
+      },
+      reply: setReplyTo,
+      menu: (m) => setMenuId(m.id),
+      vote: (m, options) => votePoll(chatJid, m.id, options, crypto.randomUUID()),
+    }
+  }, [jid, chatJid, setReplyTo])
   const pendingByKey = new Map(box.pending.map((p) => [pendingId(p.key), p]))
   const menuMessage = menuId ? shown.find((m) => m.id === menuId) : undefined
 
@@ -335,6 +359,9 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   const state = useChatState(detail?.chat)
   const chat = state.chat
   const inGroup = chat ? GROUP_KINDS.includes(chat.kind) : false
+  const today = dayKey(new Date().toISOString())
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `today` relabels the day separators when the date changes
+  const items = useMemo(() => toItems(shown, inGroup), [shown, inGroup, today])
   return (
     <section className="chatpane" aria-label={chat?.name ?? 'Chat'}>
       <header className="chead">
@@ -399,7 +426,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
       {status === 'ready' && (
         <div className="msgs" ref={scroller} onScroll={() => void onScroll()}>
           {messages.length === 0 && <p className="empty-state">No messages yet.</p>}
-          {toItems(shown, inGroup).map((item) => {
+          {items.map((item) => {
             if (item.kind === 'day')
               return (
                 <div className="day" key={item.key}>
@@ -417,7 +444,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
             // The real message that replaces my optimistic bubble keeps its key: same element, nothing flickers.
             const key = pending ? m.id : (box.aliases[m.id] ?? item.key)
             return (
-              <Bubble
+              <ChatBubble
                 key={key}
                 message={m}
                 showSender={item.showSender}
@@ -437,11 +464,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
                     },
                   }
                 }
-                onRetry={pending && (() => void retry(jid, pending.key))}
-                onDismiss={pending && (() => dismiss(jid, pending.key))}
-                onReply={m.actionable ? () => setReplyTo(m) : undefined}
-                onVote={m.poll && m.actionable ? (options) => votePoll(chatJid, m.id, options, crypto.randomUUID()) : undefined}
-                onMenu={pending ? undefined : () => setMenuId(m.id)}
+                actions={actions}
               />
             )
           })}

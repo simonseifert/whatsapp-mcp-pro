@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, apiFetch } from './api'
 import type { ChatDetail, LiveEvent, MessageView, MessagesResponse } from './api-types'
 import { subscribeLive } from './live'
-import { mergePage, placeMessage } from './liveMessages'
+import { KEEP_LOADED, MAX_LOADED, mergePage, placeMessage } from './liveMessages'
 
 type State = {
   detail: ChatDetail | null
@@ -163,6 +163,14 @@ export function useChat(jid: string, onArrival?: OnArrival, around?: string | nu
     }
   }, [path, oldest, state.hasMore, setState])
 
+  /** Lets go of the oldest messages of a long-open chat. Only for a reader at the bottom: it changes the height above. */
+  const trim = useCallback(() => {
+    if (busy.current) return
+    setState((s) =>
+      s.messages.length > MAX_LOADED ? { ...s, messages: s.messages.slice(-KEEP_LOADED), hasMore: true } : s,
+    )
+  }, [setState])
+
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
-  return { ...state, loadOlder, retry }
+  return { ...state, loadOlder, trim, retry }
 }

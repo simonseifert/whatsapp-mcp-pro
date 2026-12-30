@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { memo, useRef, useState, type PointerEvent } from 'react'
 import type { SendResult } from '../api'
 import type { MessageView } from '../api-types'
 import { formatBytes, formatClock } from '../format'
@@ -36,6 +36,15 @@ export type Delivery = {
   retryable?: boolean
   /** A file going out: its row and how much has left this device (0 to 1). */
   upload?: { name: string; size: number; progress: number }
+}
+
+/** What a bubble can do, by message: one object for the whole chat, the same on every render. */
+export type BubbleActions = {
+  retry: (message: MessageView) => void
+  dismiss: (message: MessageView) => void
+  reply: (message: MessageView) => void
+  menu: (message: MessageView) => void
+  vote: (message: MessageView, options: string[]) => Promise<SendResult>
 }
 
 type Props = {
@@ -217,3 +226,21 @@ export function Bubble({
     </div>
   )
 }
+
+type ItemProps = Omit<Props, 'onRetry' | 'onDismiss' | 'onReply' | 'onMenu' | 'onVote'> & { actions: BubbleActions }
+
+/** A bubble in a chat, memoized: a new message must not redraw the hundreds already on screen. */
+export const ChatBubble = memo(function ChatBubble({ actions, message: m, delivery, ...rest }: ItemProps) {
+  return (
+    <Bubble
+      {...rest}
+      message={m}
+      delivery={delivery}
+      onRetry={delivery && (() => actions.retry(m))}
+      onDismiss={delivery && (() => actions.dismiss(m))}
+      onReply={m.actionable ? () => actions.reply(m) : undefined}
+      onVote={m.poll && m.actionable ? (options) => actions.vote(m, options) : undefined}
+      onMenu={delivery ? undefined : () => actions.menu(m)}
+    />
+  )
+})

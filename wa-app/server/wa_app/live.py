@@ -303,6 +303,9 @@ class Poller:
         self._cursors: _Cursors | None = None
         self._appconn: sqlite3.Connection | None = None
         self._failing = False
+        self._watch: sqlite3.Connection | None = None  # kept open only to ask "did anything change?"
+        self._watched: tuple[int, int] | None = None  # the store file it is open on
+        self._version: int | None = None  # its data_version when the store was last read to the end
         self._schema: dict[str, set[str]] = {}
         # Called from the poller thread with each poll's events (the M2 draft worker registers here). They must be
         # thread-safe and quick; a failing one never stops the poll.
@@ -401,9 +404,37 @@ class Poller:
             receipted=_Mark().advance(self._receipts(conn, 0.0))[0],
         )
 
+    def _store_version(self) -> int | None:
+        """A number that changes with every commit to the store (SQLite's data_version), so a tick with nothing new
+        costs one pragma instead of a scan of every table. None when it cannot be told: the tick then reads."""
+        try:
+            stat = (self.settings.store_path / "messages.db").stat()
+            file = (stat.st_dev, stat.st_ino)
+            if self._watch is None or file != self._watched:  # first look, or the file was replaced (a restore)
+                self._close_watch()
+                self._watch, self._watched = store.open_ro(self.settings), file
+            return self._watch.execute("PRAGMA data_version").fetchone()[0]
+        except (OSError, sqlite3.Error):
+            self._close_watch()
+            return None
+
+    def _close_watch(self) -> None:
+        if self._watch is not None:
+            self._watch.close()
+        self._watch = self._watched = self._version = None
+
     def poll_once(self) -> list[Event]:
         """What changed since the last call. The first call only takes a baseline. Never raises on a busy or
         missing store: it logs and the next tick tries again from the same place."""
+        # Read before the store is: a commit during the read below is then seen as a change by the next tick.
+        version = self._store_version()
+        if version is not None and version == self._version and self._cursors is not None:
+            return []
+        events = self._read()
+        self._version = None if self._failing else version
+        return events
+
+    def _read(self) -> list[Event]:
         try:
             ro = store.open_ro(self.settings)
         except sqlite3.Error as exc:
@@ -526,7 +557,8 @@ class Poller:
         return events
 
     def close(self) -> None:
-        self._executor.shutdown(wait=False, cancel_futures=True)
+        self._executor.submit(self._close_watch)  # on the thread that opened it, after a tick still running
+        self._executor.shutdown(wait=False)
 
     async def run(self, hub: Hub, interval: float = POLL_SECONDS) -> None:
         """Poll until cancelled; a failing tick never ends the loop."""

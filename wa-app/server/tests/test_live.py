@@ -500,3 +500,50 @@ def test_visibility_records_open_chat(logged_in: TestClient) -> None:
     assert not hub.chat_open(jid)
     bad = logged_in.post("/api/live/visibility", json={"client": client.id, "visible": True, "chat": 5})
     assert bad.status_code == 400
+
+
+def test_a_quiet_store_is_not_read_again(settings: Settings, poller: live.Poller, monkeypatch) -> None:  # noqa: ANN001
+    reads: list[int] = []
+    real = poller._read
+
+    def counted() -> list[live.Event]:
+        reads.append(1)
+        return real()
+
+    monkeypatch.setattr(poller, "_read", counted)
+    assert [poller.poll_once() for _ in range(5)] == [[]] * 5
+    assert reads == []
+    with bridge(settings) as w:
+        add(w, fx.ANA, "Q1", "Nešto novo")
+    assert names(poller.poll_once()) == ["message", "chat"]
+    poller.poll_once()
+    assert reads == [1]
+
+
+def test_a_failed_read_is_tried_again_even_when_nothing_changes(settings: Settings, poller, monkeypatch) -> None:  # noqa: ANN001
+    with bridge(settings) as w:
+        add(w, fx.ANA, "F1", "Ne smije se izgubiti")
+    real = store.open_ro
+    opened: list[int] = []
+
+    def flaky(s: Settings) -> sqlite3.Connection:
+        opened.append(1)
+        if len(opened) == 1:
+            raise sqlite3.OperationalError("busy")
+        return real(s)
+
+    monkeypatch.setattr(store, "open_ro", flaky)
+    assert poller.poll_once() == []
+    assert names(poller.poll_once()) == ["message", "chat"]
+
+
+def test_a_replaced_store_file_is_noticed(settings: Settings, poller: live.Poller) -> None:
+    path = settings.store_path / "messages.db"
+    copy = path.with_name("restored.db")
+    with bridge(settings) as w, sqlite3.connect(copy) as c:
+        w.backup(c)
+        add(c, fx.ANA, "R1", "Iz vraćene kopije")
+    c.close()
+    poller._close_watch()  # Windows cannot replace a file that is open
+    copy.replace(path)
+    assert names(poller.poll_once()) == ["message", "chat"]

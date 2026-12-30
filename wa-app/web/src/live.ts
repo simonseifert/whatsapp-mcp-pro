@@ -22,9 +22,10 @@ export type SourceFactory = (url: string) => Source
 const defaultFactory: SourceFactory = (url) => new EventSource(url, { withCredentials: true }) as unknown as Source
 
 /**
- * Opens the live stream and keeps it open: reconnects with backoff, resumes from the last event id, and when the
- * page comes back to the foreground reconnects at once and asks listeners to refetch (a suspended PWA's stream dies
- * silently and the server cannot tell what was missed). Reports page visibility to the server. Returns a stop function.
+ * Keeps the live stream open while the page is visible: reconnects with backoff and resumes from the last event id.
+ * A hidden page has no stream and does no work (notifications come by push). Back in the foreground it reconnects at
+ * once and the server replays what was missed, or asks for a refetch when it no longer can; after more than
+ * SAFETY_RESYNC_MS without a refetch one is asked for anyway. Reports page visibility. Returns a stop function.
  */
 export function connectLive(
   onEvent: (event: LiveEvent) => void,
@@ -43,11 +44,22 @@ export function connectLive(
   let lastId = ''
   let client = ''
   let stopped = false
+  let refetched = Date.now() // the screens load their own data as they mount
 
-  function open() {
+  function resync() {
+    refetched = Date.now()
+    onEvent({ name: 'resync', data: {} })
+  }
+
+  function close() {
     source?.close()
+    source = null
     if (timer) clearTimeout(timer)
     timer = null
+  }
+
+  function open() {
+    close()
     const next = factory(lastId ? `/api/live?last_event_id=${encodeURIComponent(lastId)}` : '/api/live')
     source = next
     next.addEventListener('hello', (e) => {
@@ -59,6 +71,7 @@ export function connectLive(
     for (const name of EVENT_NAMES) {
       next.addEventListener(name, (e) => {
         if (e.lastEventId) lastId = e.lastEventId
+        if (name === 'resync') refetched = Date.now()
         onEvent({ name, data: JSON.parse(e.data) } as LiveEvent)
       })
     }
@@ -69,7 +82,7 @@ export function connectLive(
       timer = setTimeout(() => {
         const resumable = lastId !== ''
         open()
-        if (!resumable) onEvent({ name: 'resync', data: {} }) // nothing to resume from: refetch instead
+        if (!resumable) resync() // nothing to resume from: refetch instead
       }, backoffDelay(attempt))
       attempt += 1
     }
@@ -78,17 +91,22 @@ export function connectLive(
   let safety: ReturnType<typeof setInterval> | null = null
   function startSafety(visible: boolean) {
     if (safety) clearInterval(safety)
-    safety = visible ? setInterval(() => onEvent({ name: 'resync', data: {} }), SAFETY_RESYNC_MS) : null
+    safety = visible ? setInterval(resync, SAFETY_RESYNC_MS) : null
   }
 
   function onVisibility() {
     const visible = document.visibilityState === 'visible'
     if (client) report(client, visible, currentChat())
     startSafety(visible)
-    if (!visible) return
+    if (!visible) {
+      client = '' // its stream ends here; the next hello names a new one
+      close()
+      return
+    }
     attempt = 0
+    const resumable = lastId !== ''
     open() // the old stream may be dead without having said so
-    onEvent({ name: 'resync', data: {} })
+    if (!resumable || Date.now() - refetched >= SAFETY_RESYNC_MS) resync()
   }
 
   function onChat() {
@@ -98,14 +116,13 @@ export function connectLive(
   chatWatchers.add(onChat)
   document.addEventListener('visibilitychange', onVisibility)
   startSafety(document.visibilityState === 'visible')
-  open()
+  if (document.visibilityState !== 'hidden') open() // opened in a background tab: connects when it is first shown
   return () => {
     stopped = true
     chatWatchers.delete(onChat)
     document.removeEventListener('visibilitychange', onVisibility)
-    if (timer) clearTimeout(timer)
     if (safety) clearInterval(safety)
-    source?.close()
+    close()
   }
 }
 
