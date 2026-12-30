@@ -7,7 +7,12 @@ import { Icon } from '../components/Icon'
 import { dayKey, formatClock, formatListTime } from '../format'
 
 const OUTCOMES: Record<string, string> = { missed: 'Missed', answered: 'Answered', rejected: 'Declined' }
-const label = (call: CallItem) => OUTCOMES[call.outcome] ?? (call.direction === 'incoming' ? 'Incoming' : 'Call')
+/** "Missed" and the like are only true of a call to me; one of unknown direction may be one I placed. */
+function label(call: CallItem): string {
+  if (call.direction === 'outgoing') return 'Outgoing'
+  if (call.direction === 'incoming') return OUTCOMES[call.outcome] ?? 'Incoming'
+  return call.outcome === 'missed' ? 'Not answered' : 'Call'
+}
 
 type Line = { call: CallItem; count: number }
 
@@ -20,6 +25,7 @@ export function toLines(calls: CallItem[]): Line[] {
       last &&
       last.call.chat_jid === call.chat_jid &&
       last.call.outcome === call.outcome &&
+      last.call.direction === call.direction &&
       last.call.video === call.video &&
       dayKey(last.call.started_iso) === dayKey(call.started_iso)
     if (same) last.count += 1
@@ -70,7 +76,7 @@ export function Calls() {
     <div className="pane-scroll">
       <header className="lhead">
         <h1 className="large-title">Calls</h1>
-        <p className="hint">Calls to you. Answer and call from your phone: calls you place there don't show here.</p>
+        <p className="hint">Answer and call from your phone. Calls you place there usually don't show here.</p>
       </header>
       {status === 'loading' && <p className="empty-state">Loading…</p>}
       {status === 'error' && (
@@ -103,7 +109,7 @@ export function Calls() {
                     {formatListTime(call.started_iso)}
                   </time>
                 </div>
-                <div className={call.outcome === 'missed' ? 'prev missed' : 'prev'}>
+                <div className={call.direction === 'incoming' && call.outcome === 'missed' ? 'prev missed' : 'prev'}>
                   <Icon name={call.video ? 'video' : 'phone'} size={14} label={call.video ? 'Video call' : 'Voice call'} />
                   {label(call)}
                   {count > 1 && ` (${count})`}

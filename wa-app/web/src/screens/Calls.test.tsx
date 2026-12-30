@@ -47,6 +47,17 @@ it('an unknown outcome is just an incoming call', async () => {
   expect(await screen.findByText(/^Incoming/)).toBeTruthy()
 })
 
+it('never calls a call missed when it may be one I placed', async () => {
+  vi.spyOn(api, 'fetchCalls').mockResolvedValue({
+    calls: [call('1', { direction: 'unknown' }), call('2', { direction: 'outgoing' })],
+    next: null,
+  })
+  show()
+  expect(await screen.findByText(/^Not answered/)).toBeTruthy()
+  expect(screen.getByText(/^Outgoing/)).toBeTruthy()
+  expect(screen.queryByText(/^Missed/)).toBeNull()
+})
+
 it('loads older calls, and offers another try after a failure', async () => {
   const fetchCalls = vi.spyOn(api, 'fetchCalls').mockRejectedValueOnce(new Error('x'))
   fetchCalls.mockResolvedValueOnce({ calls: [call('1')], next: 'c' })

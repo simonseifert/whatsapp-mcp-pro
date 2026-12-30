@@ -65,29 +65,42 @@ def calls(
 
 
 def communities(conn: sqlite3.Connection, appconn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Each community with the groups in it: its announcements first, then the newest. Newest community first."""
-    chats = [
-        c
-        for c in store.list_chats_with_count(conn, appconn, archived=None, limit=_ALL)[0]
-        if c.kind in ("community_group", "announcement")
-    ]
-    info = store._group_info(conn, [c.jid for c in chats])
-    chats.sort(key=lambda c: store._sort_key(c.last_message.timestamp_iso), reverse=True)
+    """Each community with the groups in it: its announcements first, then the newest. Newest community first.
+
+    The groups come from the bridge's directory, not from the chat list: a group nobody has written in yet is not a
+    chat there. Those are `quiet`, by name only."""
+    if "community_jid" not in store._columns(conn, "identities"):
+        return []
+    parents = dict(conn.execute("SELECT jid, community_jid FROM identities WHERE COALESCE(community_jid, '') != ''"))
+    info = store._group_info(conn, [*parents, *set(parents.values())])
+    subjects = dict(conn.execute("SELECT jid, name FROM chats WHERE COALESCE(name, '') != ''"))
+
+    def name(jid: str, fallback: str) -> str:
+        known = info.get(jid, {})
+        return str(subjects.get(jid) or known.get("display_name") or known.get("chat_name") or fallback)
+
     found: dict[str, dict[str, Any]] = {}
-    for chat in chats:
-        parent = info.get(chat.jid, {}).get("community_jid")
-        if not isinstance(parent, str) or not parent:
-            continue  # an announce-only group outside any community
-        entry = found.setdefault(
+
+    def entry(parent: str) -> dict[str, Any]:
+        return found.setdefault(
             parent,
             {
                 "jid": parent,
-                "name": chat.community_name or "Community",
+                "name": name(parent, "Community"),
                 "avatar_url": f"/api/avatar/{parent}",
                 "chats": [],
+                "quiet": [],
             },
         )
-        entry["chats"].append(chat)
-    for entry in found.values():
-        entry["chats"] = [asdict(c) for c in sorted(entry["chats"], key=lambda c: c.kind != "announcement")]
+
+    chats = [c for c in store.list_chats_with_count(conn, appconn, archived=None, limit=_ALL)[0] if c.jid in parents]
+    chats.sort(key=lambda c: store._sort_key(c.last_message.timestamp_iso), reverse=True)
+    for chat in chats:
+        entry(parents[chat.jid])["chats"].append(chat)
+    for jid in sorted(parents.keys() - {c.jid for c in chats}, key=lambda j: store.fold(name(j, "Group"))):
+        entry(parents[jid])["quiet"].append(
+            {"jid": jid, "name": name(jid, "Group"), "kind": store._kind(jid, info.get(jid, {}))}
+        )
+    for community in found.values():
+        community["chats"] = [asdict(c) for c in sorted(community["chats"], key=lambda c: c.kind != "announcement")]
     return list(found.values())

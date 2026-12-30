@@ -70,6 +70,19 @@ export function Communities() {
             {community.chats.map((chat) => (
               <ChatRow key={chat.jid} chat={chat} />
             ))}
+            {community.quiet.map((group) => (
+              <li key={group.jid}>
+                <div className="row quiet">
+                  <Avatar name={group.name} src={`/api/avatar/${group.jid}`} kind={group.kind} />
+                  <div className="body">
+                    <span className="name" dir="auto">
+                      {group.name}
+                    </span>
+                    <div className="prev">No messages yet</div>
+                  </div>
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       ))}

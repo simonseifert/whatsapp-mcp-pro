@@ -95,7 +95,7 @@ export type MessageView = {
   starred?: boolean
 }
 
-/** One call of the log. Only calls to me are known: WhatsApp does not tell a linked device about the ones I place. */
+/** One call of the log. WhatsApp seldom tells a linked device about the calls I place; one it syncs later has an unknown direction. */
 export type CallItem = {
   id: string
   chat_jid: string
@@ -108,7 +108,9 @@ export type CallItem = {
   started_iso: string
 }
 export type CallsResponse = { calls: CallItem[]; next: string | null }
-export type Community = { jid: string; name: string; avatar_url: string; chats: ChatSummary[] }
+export type Community = { jid: string; name: string; avatar_url: string; chats: ChatSummary[]; quiet: QuietGroup[] }
+/** A community group with no messages yet: there is no chat to open. */
+export type QuietGroup = { jid: string; name: string; kind: ChatKind }
 
 /** One row of the starred list: the message and the chat it is in. */
 export type StarredItem = { message: MessageView; chat_name: string; chat_jid: string }

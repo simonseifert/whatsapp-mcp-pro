@@ -68,6 +68,25 @@ def test_communities_hold_their_groups(settings: Settings, logged_in: TestClient
     assert [c["jid"] for c in community["chats"]] == [fx.NEIGHBOURHOOD, fx.STUDY]
 
 
+def test_a_community_group_without_messages_is_still_there(settings: Settings, logged_in: TestClient) -> None:
+    db = sqlite3.connect(settings.store_path / "messages.db")
+    quiet, other = "120363000000000071@g.us", "120363000000000072@g.us"
+    # In the directory only, no chats row; and one whose whole community has been silent.
+    for jid, name, parent in (
+        (quiet, "Kvart Trsat · Sport", fx.COMMUNITY),
+        (other, "Tiha grupa", "120363000000000073@g.us"),
+    ):
+        db.execute(
+            "INSERT INTO identities (jid, kind, display_name, community_jid) VALUES (?, 'group', ?, ?)",
+            (jid, name, parent),
+        )
+    db.commit()
+    db.close()
+    known, silent = logged_in.get("/api/communities").json()["communities"]
+    assert known["quiet"] == [{"jid": quiet, "name": "Kvart Trsat · Sport", "kind": "community_group"}]
+    assert (silent["name"], silent["chats"], [q["name"] for q in silent["quiet"]]) == ("Community", [], ["Tiha grupa"])
+
+
 def test_both_need_a_login(client: TestClient) -> None:
     assert client.get("/api/calls").status_code == 401
     assert client.get("/api/communities").status_code == 401
