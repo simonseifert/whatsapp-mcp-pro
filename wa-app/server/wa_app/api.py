@@ -14,7 +14,22 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-from . import appdb, auth, history, info, lists, live, media, push, quick_replies, search, sending, store, transcripts
+from . import (
+    appdb,
+    auth,
+    history,
+    info,
+    lists,
+    live,
+    media,
+    push,
+    quick_replies,
+    search,
+    sending,
+    store,
+    tabs,
+    transcripts,
+)
 from .ai import backends as ai_llm
 from .ai import config as ai_config
 from .ai import context as ai_context_store
@@ -712,6 +727,27 @@ def routes(
             return _error(503, "Message store unavailable")
         return JSONResponse(outcome.body, status_code=outcome.status)
 
+    async def calls(request: Request) -> Response:
+        before = request.query_params.get("before")
+        try:
+            tabs.parse_calls_cursor(before)
+        except ValueError:
+            return _error(400, "Bad 'before' cursor")
+
+        def work(ro: sqlite3.Connection) -> Response:
+            with appdb.db_lock:
+                items, nxt = tabs.calls(ro, conn, before=before)
+            return JSONResponse({"calls": items, "next": nxt})
+
+        return await run_in_threadpool(with_store, work)
+
+    async def communities(request: Request) -> Response:
+        def work(ro: sqlite3.Connection) -> Response:
+            with appdb.db_lock:
+                return JSONResponse({"communities": tabs.communities(ro, conn)})
+
+        return await run_in_threadpool(with_store, work)
+
     async def starred(request: Request) -> Response:
         before = request.query_params.get("before")
         try:
@@ -998,6 +1034,8 @@ def routes(
         Route("/api/chats/{jid}/messages/{id}/star", message_star, methods=["POST"]),
         Route("/api/forward", forward, methods=["POST"]),
         Route("/api/starred", starred, methods=["GET"]),
+        Route("/api/calls", calls, methods=["GET"]),
+        Route("/api/communities", communities, methods=["GET"]),
         Route("/api/ai/backends", ai_backends, methods=["GET", "PUT"]),
         Route("/api/ai/backends/{id}", ai_backend_delete, methods=["DELETE"]),
         Route("/api/ai/backends/{id}/test", ai_backend_test, methods=["POST"]),

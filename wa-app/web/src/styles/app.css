@@ -495,6 +495,32 @@ input {
   font-style: italic;
 }
 
+.prev.missed {
+  color: var(--danger-ink);
+}
+
+.lhead .hint {
+  margin: calc(-1 * var(--spacing-xs)) 0 var(--spacing-sm);
+  color: var(--muted);
+  font-size: var(--text-body-sm);
+}
+
+/* The Communities tab: a community's own line, above the groups in it. */
+.community {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) var(--spacing-lg) var(--spacing-xs);
+}
+
+.community h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-title);
+  font-weight: var(--font-weight-title);
+}
+
 .badges {
   display: flex;
   flex: none;

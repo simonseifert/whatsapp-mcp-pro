@@ -61,6 +61,13 @@ CREATE TABLE poll_current_votes (
     vote_timestamp_ms INTEGER NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (poll_message_id, chat_jid, voter_jid)
 );
+CREATE TABLE calls (
+    call_id TEXT PRIMARY KEY, chat_jid TEXT NOT NULL DEFAULT '', caller_jid TEXT NOT NULL DEFAULT '',
+    direction TEXT NOT NULL DEFAULT 'unknown', is_video INTEGER NOT NULL DEFAULT 0,
+    is_group INTEGER NOT NULL DEFAULT 0, started_at TIMESTAMP NOT NULL, accepted_at TIMESTAMP, ended_at TIMESTAMP,
+    duration_seconds INTEGER, outcome TEXT NOT NULL DEFAULT 'unknown', end_reason TEXT,
+    source TEXT NOT NULL DEFAULT 'live', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE chat_state (
     chat_jid TEXT PRIMARY KEY,
     pinned INTEGER NOT NULL DEFAULT 0, pinned_changed_at TIMESTAMP,
@@ -214,6 +221,17 @@ def _fill(conn: sqlite3.Connection, store: Path) -> None:
     msg(NEIGHBOURHOOD, 300, "Sutra od 8 do 12 nema vode u ulicama Strossmayerova i Slavka Krautzeka.",
         sender="385910000022@s.whatsapp.net", sender_name="Admin")  # fmt: skip
     state(NEIGHBOURHOOD, history_unread_count=1)
+
+    # The call log: two missed in a row, one answered on video, one from somebody who never wrote.
+    for call_id, chat_jid, minutes_ago, outcome, video in (
+        ("C4", LUKAS, 30, "missed", 0), ("C3", LUKAS, 32, "missed", 0),
+        ("C2", NIKOLA, 60 * 24 * 3, "answered", 1), ("C1", "385910000088@s.whatsapp.net", 60 * 24 * 4, "unknown", 0),
+    ):  # fmt: skip
+        conn.execute(
+            "INSERT INTO calls (call_id, chat_jid, caller_jid, direction, is_video, started_at, outcome)"
+            " VALUES (?,?,?,'incoming',?,?,?)",
+            (call_id, chat_jid, chat_jid, video, ts(minutes_ago), outcome),
+        )
 
     # Lukas: last message is mine.
     chat(LUKAS, "Lukas Brenner", 400)

@@ -95,6 +95,21 @@ export type MessageView = {
   starred?: boolean
 }
 
+/** One call of the log. Only calls to me are known: WhatsApp does not tell a linked device about the ones I place. */
+export type CallItem = {
+  id: string
+  chat_jid: string
+  name: string
+  kind: ChatKind
+  avatar_url: string
+  direction: 'incoming' | 'outgoing' | 'unknown'
+  video: boolean
+  outcome: string
+  started_iso: string
+}
+export type CallsResponse = { calls: CallItem[]; next: string | null }
+export type Community = { jid: string; name: string; avatar_url: string; chats: ChatSummary[] }
+
 /** One row of the starred list: the message and the chat it is in. */
 export type StarredItem = { message: MessageView; chat_name: string; chat_jid: string }
 export type StarredResponse = { items: StarredItem[]; next: string | null }

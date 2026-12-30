@@ -17,6 +17,7 @@ import type {
   HistoryDepth,
   HistoryStatus,
   SearchResponse,
+  CallsResponse,
   StarredResponse,
 } from './api-types'
 
@@ -427,6 +428,11 @@ export async function forwardMessages(
   }
   const detail = body && typeof body === 'object' && 'error' in body ? String(body.error) : response.statusText
   return { ok: false, error: `Not sent: ${detail}` }
+}
+
+/** The call log, newest first; `before` is the previous page's `next`. */
+export function fetchCalls(before?: string | null): Promise<CallsResponse> {
+  return apiFetch<CallsResponse>(`/api/calls${before ? `?before=${encodeURIComponent(before)}` : ''}`)
 }
 
 /** Starred messages, newest star first; `before` is the previous page's `next`. */
