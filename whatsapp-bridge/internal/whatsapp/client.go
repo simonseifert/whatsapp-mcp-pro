@@ -77,7 +77,8 @@ type Client struct {
 	circuitBreakerCallback func()
 
 	// Cooldown for group metadata queries; see groupcache.go.
-	groups *groupCache
+	groups      *groupCache
+	newsletters newsletterNames // channel names, see newsletters.go
 
 	// altJIDLookup overrides Store.GetAltJID for capKey; tests only.
 	altJIDLookup func(context.Context, types.JID) (types.JID, error)
@@ -361,6 +362,10 @@ func (c *Client) GetProfilePicture(jidStr string, preview bool) (*localTypes.Pro
 	jid, err := types.ParseJID(jidStr)
 	if err != nil {
 		return nil, fmt.Errorf("invalid JID: %v", err)
+	}
+
+	if jid.Server == types.NewsletterServer {
+		return c.newsletterPicture(context.Background(), jid, preview)
 	}
 
 	params := &whatsmeow.GetProfilePictureParams{

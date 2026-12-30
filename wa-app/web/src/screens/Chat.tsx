@@ -4,6 +4,7 @@ import { apiFetch, editMessage, revokeMessage, starMessage, votePoll } from '../
 import { setOpenChat } from '../live'
 import type { ChatDetail, DraftView, MessageView, QuoteView } from '../api-types'
 import { Avatar } from '../components/Avatar'
+import { Album } from '../components/Album'
 import { ChatBubble, type BubbleActions } from '../components/Bubble'
 import { ChatInfoSheet } from '../components/ChatInfoSheet'
 import { ChatMenu } from '../components/ChatMenu'
@@ -71,7 +72,7 @@ function viewFromQuote(q: QuoteView, chatJid: string): MessageView {
 }
 
 /** `active` is false while the pane slides out after the URL left the chat: nothing there may be marked read then. */
-export function Chat({ jid, active = true }: { jid: string; active?: boolean }) {
+export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active?: boolean; backTo?: string }) {
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const stickToEnd = useRef(false)
@@ -374,7 +375,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   return (
     <section className="chatpane" aria-label={chat?.name ?? 'Chat'}>
       <header className="chead">
-        <Link className="iconbtn back-btn" to="/" aria-label="Back to chats">
+        <Link className="iconbtn back-btn" to={backTo} aria-label="Back to chats">
           <Icon name="back" size={24} />
         </Link>
         <div className="who-wrap">
@@ -395,6 +396,11 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
             />
           )}
         </div>
+        {chat && (
+          <button className="iconbtn head-search" type="button" aria-label="Search in chat" onClick={() => setSearching(true)}>
+            <Icon name="search" size={22} />
+          </button>
+        )}
         {chat && (
           <button
             className="iconbtn"
@@ -450,6 +456,19 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
                 <div className="sysmsg" key={item.key} dir="auto">
                   {item.message.text}
                 </div>
+              )
+            if (item.kind === 'album')
+              return (
+                <Album
+                  key={item.key}
+                  messages={item.messages}
+                  showSender={item.showSender}
+                  groupAvatar={inGroup && !item.messages[0].from_me}
+                  tail={item.tail}
+                  rise={item.messages.some((m) => `${m.chat_jid}/${m.id}` === riseKey)}
+                  flashId={flashId}
+                  onMenu={actions.menu}
+                />
               )
             const m = item.message
             const pending = pendingByKey.get(m.id)
@@ -690,7 +709,8 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
           <span dir="auto">{draftError}</span>
         </p>
       )}
-      {status === 'ready' && (
+      {status === 'ready' && chat?.kind === 'newsletter' && <p className="read-only">Only the channel's admins can post here.</p>}
+      {status === 'ready' && chat?.kind !== 'newsletter' && (
         <Composer
           ref={composer}
           replyTo={replyTo}

@@ -22,7 +22,7 @@ def test_chats_json_shape(logged_in: TestClient) -> None:
         "archived", "community_name",
     }  # fmt: skip
     assert set(first["last_message"]) == {
-        "id", "sender_name", "from_me", "preview", "media_type", "deleted", "timestamp_iso", "ticks",
+        "id", "sender_name", "from_me", "preview", "media_type", "deleted", "timestamp_iso", "ticks", "reaction",
     }  # fmt: skip
 
 

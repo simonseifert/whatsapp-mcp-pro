@@ -19,9 +19,31 @@ if TYPE_CHECKING:
     from .store import _Conversation, _State
 
 
-# Poll votes are stored by the bridge as their own messages; the chat view never shows them, so they must not count
-# as unread, be sent a receipt or become a chat's preview either. One definition, used everywhere.
-NOT_POLL_VOTE = "(content IS NULL OR content NOT LIKE '[Poll Vote:%')"
+# The bridge stores poll votes and reactions as messages of their own. The chat view shows them on the message they
+# belong to (poll_current_votes, message_reactions), never as bubbles, so they must not count as unread, be sent a
+# receipt, push or become a chat's last message either. One definition, used everywhere.
+#
+# The marker is text, and people can type it too. So a row is a reaction only when it is nothing but the marker around
+# emoji characters, with no media: hiding that can never hide words. For votes, whose text is free, the bridge makes a
+# typed marker unlike its own (ExtractTextContent).
+_EMOJI = "\u200d\ufe0f\u20e3\u00a9\u00ae\u203c-\u2bff\u3030\u303d\u3297\u3299\U0001f000-\U0001faff\U000e0020-\U000e007f"
+
+
+def is_reaction(content: str = "content", media_type: str = "media_type") -> str:
+    """SQL condition: the row is the bridge's copy of a reaction (an empty one is a reaction taken back)."""
+    return (
+        f"(COALESCE({media_type}, '') = '' AND {content} GLOB '[[]Reaction: *]'"
+        f" AND substr({content}, 12, length({content}) - 12) NOT GLOB '*[^{_EMOJI}]*')"
+    )
+
+
+def shown(alias: str = "") -> str:
+    content, media_type = f"{alias}content", f"{alias}media_type"
+    vote = f"(COALESCE({media_type}, '') = '' AND {content} LIKE '[Poll Vote:%')"
+    return f"({content} IS NULL OR NOT ({vote} OR {is_reaction(content, media_type)}))"
+
+
+SHOWN = shown()
 
 
 def _placeholders(items: Sequence[object]) -> str:
@@ -93,7 +115,7 @@ class UnreadCounter:
             SELECT COUNT(*) FROM messages
             WHERE chat_jid IN ({_placeholders(forms)})
               AND COALESCE(is_from_me, 0) = 0 AND COALESCE(is_system_message, 0) = 0 {self._not_deleted}
-              AND {NOT_POLL_VOTE}
+              AND {SHOWN}
               AND timestamp >= date(?, '-1 day') AND datetime(timestamp) > datetime(?)
             """,
             (*forms, bound, bound),

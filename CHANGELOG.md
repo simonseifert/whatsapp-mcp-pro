@@ -8,6 +8,14 @@ All notable changes to this fork are recorded here. The format follows
 
 ### Added
 
+- wa-app: channels have their own tab with their real names and pictures, and are no longer mixed into the chat list
+  (a custom list keeps a channel put in it). The bridge asks for the names of followed channels once a day.
+- wa-app: photos sent in one go are one grid, and the photo viewer goes through all of them.
+- wa-app, desktop: a tab rail on the left, a wider conversation, the open chat marked in the list, a search button in
+  the chat header.
+- wa-app: a reaction shows as "Ana reacted 👍 to: …" in the list. It was treated as a message: it had its own bubble,
+  counted as unread, sent a notification, turned up in search and fed the AI's examples of my writing.
+
 - wa-app: polls. Tap an option to vote, tap it again to take the vote back; the tally follows other people's votes
   live. Create poll is in the chat menu (2 to 12 options, one or several answers). `POST /api/poll/vote` on the bridge
   takes the whole selection. It is not an MCP tool: an answer in someone's poll is the user's to give.

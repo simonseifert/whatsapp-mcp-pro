@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { MediaView } from '../api-types'
 import { mediaUrl } from '../api'
 import { formatBytes, formatDuration } from '../format'
 import { Icon, type IconName } from './Icon'
+import { Viewer } from './Viewer'
 import { VoiceNote } from './VoiceNote'
 
 const LABEL: Record<string, [IconName, string]> = {
@@ -17,7 +18,7 @@ const LABEL: Record<string, [IconName, string]> = {
 type Props = { chat: string; id: string; media: MediaView }
 
 /** Neutral placeholder for media with no file. "Try again" is the only thing that may ask the sender's phone. */
-function Missing({ chat, id, media, onFound }: Props & { onFound: () => void }) {
+export function MissingMedia({ chat, id, media, onFound }: Props & { onFound: () => void }) {
   const [icon, label] = LABEL[media.type] ?? ['file', 'Attachment']
   const voice = media.type === 'audio' || media.type === 'ptt'
   const [busy, setBusy] = useState(false)
@@ -56,22 +57,6 @@ function Missing({ chat, id, media, onFound }: Props & { onFound: () => void }) 
   )
 }
 
-function Viewer({ src, onClose }: { src: string; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-  return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-label="Photo" onClick={onClose}>
-      <button type="button" className="viewer-close" onClick={onClose} aria-label="Close photo">
-        <Icon name="close" size={24} />
-      </button>
-      <img src={src} alt="" onClick={(e) => e.stopPropagation()} />
-    </div>
-  )
-}
-
 /** The file part of a message: picture, sticker, video, document or voice note; a placeholder when missing. */
 export function Media({ chat, id, media }: Props) {
   const [found, setFound] = useState(false)
@@ -79,7 +64,7 @@ export function Media({ chat, id, media }: Props) {
   const [viewing, setViewing] = useState(false)
   const available = (media.has_file || media.downloadable || found) && !broken
   if (!available) {
-    return <Missing chat={chat} id={id} media={media} onFound={() => (setBroken(false), setFound(true))} />
+    return <MissingMedia chat={chat} id={id} media={media} onFound={() => (setBroken(false), setFound(true))} />
   }
   const voice = media.type === 'audio' || media.type === 'ptt'
   if (voice) return <VoiceNote chat={chat} id={id} durationS={media.duration_s} onBroken={() => setBroken(true)} />
@@ -95,7 +80,7 @@ export function Media({ chat, id, media }: Props) {
         >
           <img src={mediaUrl(chat, id, 'thumb')} alt="" loading="lazy" onError={() => setBroken(true)} />
         </button>
-        {viewing && <Viewer src={mediaUrl(chat, id)} onClose={() => setViewing(false)} />}
+        {viewing && <Viewer photos={[{ key: id, src: mediaUrl(chat, id) }]} onClose={() => setViewing(false)} />}
       </>
     )
   }

@@ -10,12 +10,14 @@ const box = async (page: Page, selector: string) => {
   return b
 }
 
-test('1440 px shows the list and the chat side by side, the column capped at 760', async ({ page }) => {
+test('1440 px shows the list and the chat side by side, tabs in a rail', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page)
   await expect(page.getByText('Select a chat')).toBeVisible()
   const list = await box(page, '.pane-list')
-  expect(Math.round(list.width)).toBe(380)
+  expect(Math.round(list.width)).toBe(468) // an 88 px rail and a 380 px list
+  const rail = await box(page, '.tabs')
+  expect([rail.x, rail.y, Math.round(rail.width), Math.round(rail.height)]).toEqual([0, 0, 88, 900])
 
   await page.locator('.row .name', { hasText: 'Ekipa za vikend' }).click()
   await expect(page).toHaveURL(/\/chat\//)
@@ -23,13 +25,14 @@ test('1440 px shows the list and the chat side by side, the column capped at 760
   await expect(page.locator('.row').first()).toBeVisible() // the list stays
   await expect(page.locator('.back-btn')).toBeHidden()
 
-  // Inside the scroll area the first message's bubble sits within a 760 px column centred in the chat pane.
+  // Inside the scroll area the first message's bubble starts at the pane's side margin, 5% of its width.
   const pane = await box(page, '.chatpane')
   const bubble = await box(page, '.msg .bubble')
-  expect(bubble.x).toBeGreaterThanOrEqual(pane.x + (pane.width - 760) / 2 - 1)
-  expect(bubble.x + bubble.width).toBeLessThanOrEqual(pane.x + (pane.width + 760) / 2 + 1)
+  expect(bubble.x).toBeGreaterThanOrEqual(pane.x + pane.width * 0.05 - 1)
+  expect(bubble.x).toBeLessThan(pane.x + pane.width * 0.05 + 50) // the avatar beside it, not a wide empty strip
   const composer = await box(page, '.composer-row')
-  expect(composer.width).toBeLessThanOrEqual(760)
+  expect(composer.width).toBeCloseTo(pane.width * 0.9, 0)
+  await expect(page.locator('.row.open .name')).toHaveText('Ekipa za vikend') // the open chat is marked in the list
 
   // Picking another chat swaps the right pane; the URL carries the chat in both layouts.
   await page.locator('.row .name', { hasText: 'Marta Dugi' }).click()

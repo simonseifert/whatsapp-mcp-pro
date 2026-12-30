@@ -154,6 +154,7 @@ func (c *Client) SyncIdentities(messageStore *database.MessageStore) (IdentitySy
 	}
 
 	stats.GroupsEnric = c.enrichGroups(ctx, byJID)
+	c.enrichNewsletters(ctx, messageStore, byJID)
 
 	rows := make([]database.Identity, 0, len(byJID))
 	keep := make([]string, 0, len(byJID))

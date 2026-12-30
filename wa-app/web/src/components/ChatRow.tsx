@@ -23,10 +23,12 @@ type Props = {
   now?: Date
   /** The day it is now: a new day redraws the row, whose time says "Yesterday" or a weekday. */
   today?: string
+  /** The chat shown beside the list (desktop). */
+  open?: boolean
 }
 
 /** Memoized: a list refresh redraws only the chats that changed. */
-export const ChatRow = memo(function ChatRow({ chat: listed, now }: Props) {
+export const ChatRow = memo(function ChatRow({ chat: listed, now, open = false }: Props) {
   const { chat, error, change, dismissError } = useChatState(listed)
   const [menuOpen, setMenuOpen] = useState(false)
   const press = useRef<{ timer: number; x: number; y: number } | null>(null)
@@ -38,12 +40,13 @@ export const ChatRow = memo(function ChatRow({ chat: listed, now }: Props) {
   const last = chat.last_message
   const unread = chat.unread > 0 || chat.marked_unread
   const inGroup = GROUP_KINDS.includes(chat.kind)
-  const prefix = last.from_me ? (inGroup ? 'You' : null) : inGroup ? last.sender_name : null
+  const prefix = last.reaction ? null : last.from_me ? (inGroup ? 'You' : null) : inGroup ? last.sender_name : null
   const label = unreadLabel(chat)
   return (
     <li>
       <Link
-        className={unread ? 'row unread' : 'row'}
+        className={`row${unread ? ' unread' : ''}${open ? ' open' : ''}`}
+        aria-current={open ? 'true' : undefined}
         to={`/chat/${encodeURIComponent(chat.jid)}`}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -85,9 +88,9 @@ export const ChatRow = memo(function ChatRow({ chat: listed, now }: Props) {
             </time>
           </div>
           <div className="bot">
-            <div className={last.deleted ? 'prev del' : 'prev'}>
-              {last.deleted && <Icon name="ban" size={15} />}
-              {last.from_me && !last.deleted && <Ticks state={last.ticks} />}
+            <div className={last.deleted && !last.reaction ? 'prev del' : 'prev'}>
+              {last.deleted && !last.reaction && <Icon name="ban" size={15} />}
+              {last.from_me && !last.deleted && !last.reaction && <Ticks state={last.ticks} />}
               {prefix && <b>{prefix}: </b>}
               {last.preview}
             </div>

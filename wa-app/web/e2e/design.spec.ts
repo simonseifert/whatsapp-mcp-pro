@@ -52,8 +52,8 @@ test('the AI sheet has 44 px controls and shows the warning', async ({ page }) =
   await expect(warning.locator('svg')).toBeVisible()
 })
 
-test('the draft card stays inside the 760 px column on desktop', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+test('the draft card stays inside the conversation column on a wide screen', async ({ page }) => {
+  await page.setViewportSize({ width: 2200, height: 900 })
   await page.route('**/api/chats/*/draft', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
@@ -76,7 +76,7 @@ test('the draft card stays inside the 760 px column on desktop', async ({ page }
   )
   await openEkipa(page)
   const card = await page.locator('.draft-card').first().boundingBox()
-  expect(card?.width).toBeLessThanOrEqual(760)
+  expect(card?.width).toBeLessThanOrEqual(1040)
 })
 
 test('settings: Log out is neutral', async ({ page }) => {

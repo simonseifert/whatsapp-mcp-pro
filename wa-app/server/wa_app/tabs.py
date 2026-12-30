@@ -1,4 +1,4 @@
-"""The Calls and Communities tabs. Read-only: whatsmeow cannot place or answer a call."""
+"""The Calls, Channels and Communities tabs. Read-only: whatsmeow cannot place or answer a call."""
 
 import sqlite3
 from dataclasses import asdict
@@ -62,6 +62,12 @@ def calls(
             }
         )
     return out, f"{page[-1][0]}|{page[-1][1]}" if len(rows) > limit else None
+
+
+def channels(conn: sqlite3.Connection, appconn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The channels I follow, newest post first. They have their own tab, so the chat list leaves them out."""
+    listed, _, _ = store.list_chats_page(conn, appconn, archived=None, limit=_ALL, channels=True)
+    return [asdict(c) for c in listed]
 
 
 def communities(conn: sqlite3.Connection, appconn: sqlite3.Connection) -> list[dict[str, Any]]:

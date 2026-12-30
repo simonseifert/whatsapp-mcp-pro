@@ -532,6 +532,7 @@ class Poller:
             seen_reactions[(canon(chat), mid)] = None
         for chat, mid in seen_reactions:
             events.append(Event("reaction", {"chat_jid": chat, "message_id": mid}))
+            touched[chat] = None  # the chat row previews the newest reaction
         for row in states:
             touched[canon(row[0])] = None
         if self._appconn is None:

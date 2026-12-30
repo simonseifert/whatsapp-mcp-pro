@@ -230,6 +230,7 @@ def routes(
                 limit=int(raw_limit),
                 before=before,
                 keep_ties=True,
+                channels=False,
             )
             return JSONResponse(
                 {"chats": [asdict(c) for c in listed], "archived_count": archived_count, "has_more": has_more}
@@ -748,6 +749,13 @@ def routes(
 
         return await run_in_threadpool(with_store, work)
 
+    async def channels(request: Request) -> Response:
+        def work(ro: sqlite3.Connection) -> Response:
+            with appdb.db_lock:
+                return JSONResponse({"channels": tabs.channels(ro, conn)})
+
+        return await run_in_threadpool(with_store, work)
+
     async def starred(request: Request) -> Response:
         before = request.query_params.get("before")
         try:
@@ -1066,6 +1074,7 @@ def routes(
         Route("/api/forward", forward, methods=["POST"]),
         Route("/api/starred", starred, methods=["GET"]),
         Route("/api/calls", calls, methods=["GET"]),
+        Route("/api/channels", channels, methods=["GET"]),
         Route("/api/communities", communities, methods=["GET"]),
         Route("/api/ai/backends", ai_backends, methods=["GET", "PUT"]),
         Route("/api/ai/backends/{id}", ai_backend_delete, methods=["DELETE"]),

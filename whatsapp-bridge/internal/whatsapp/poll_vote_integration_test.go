@@ -13,6 +13,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestHandleMessagePollVoteEndToEnd drives HandleMessage exactly as it runs in production — a
@@ -219,5 +220,19 @@ func TestHandleMessagePollVoteEndToEnd(t *testing.T) {
 	}
 	if len(votes[0].SelectedOptions) != 0 {
 		t.Errorf("after retraction, selected options = %v, want empty", votes[0].SelectedOptions)
+	}
+
+	// A crafted vote that carries words: the words are kept, or the chat would hide them as a vote.
+	voteMsg3.Conversation = proto.String("read this")
+	c.HandleMessage(messageStore, nil, &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chat, Sender: voterJID, IsFromMe: false},
+			ID:            "VOTE4",
+		},
+		Message: voteMsg3,
+	})
+	var content string
+	if err := messageStore.GetDB().QueryRow("SELECT content FROM messages WHERE id = 'VOTE4'").Scan(&content); err != nil || content != "read this" {
+		t.Errorf("a vote with words stored as %q (%v)", content, err)
 	}
 }
