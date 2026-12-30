@@ -14,7 +14,7 @@ from typing import Literal
 from . import appdb
 from .config import Settings
 from .mcp_lib import resolve_display_names
-from .unread import NOT_POLL_VOTE, UnreadCounter
+from .unread import SHOWN, UnreadCounter
 
 # "all", "unread", "favourites", "groups", "mentions", or "list:<id>" (a custom list, see lists.py).
 ChatFilter = str
@@ -22,6 +22,7 @@ FILTERS: tuple[str, ...] = ("all", "unread", "favourites", "groups", "mentions")
 GROUP_KINDS = ("group", "community_group", "announcement")
 PREVIEW_MAX = 300
 _PHONE_SUFFIX = "@s.whatsapp.net"
+_UNIX_EPOCH_JULIAN = 2440587.5
 
 
 @dataclass
@@ -35,6 +36,8 @@ class LastMessage:
     timestamp_iso: str
     # For our own last message: from message_receipts when the bridge records them, else None.
     ticks: str | None = None
+    # The preview is a reaction newer than this message ("Ana reacted 👍 to: …"): complete, so no sender or ticks.
+    reaction: bool = False
 
 
 @dataclass
@@ -346,7 +349,7 @@ def _last_message(conn: sqlite3.Connection, forms: list[str], extra: str) -> tup
         f"""
         SELECT id, chat_jid, sender, sender_name, content, timestamp, COALESCE(is_from_me, 0), media_type, filename,
                {extra}
-        FROM messages WHERE chat_jid IN ({_marks(forms)}) AND {NOT_POLL_VOTE} ORDER BY timestamp DESC LIMIT 20
+        FROM messages WHERE chat_jid IN ({_marks(forms)}) AND {SHOWN} ORDER BY timestamp DESC LIMIT 20
         """,
         forms,
     ).fetchall()
@@ -355,6 +358,44 @@ def _last_message(conn: sqlite3.Connection, forms: list[str], extra: str) -> tup
     if not stamped:
         return rows[0] if rows else None
     return max(stamped, key=lambda s: s[0])[1]  # type: ignore[return-value,arg-type]
+
+
+def _latest_reactions(conn: sqlite3.Connection) -> dict[str, tuple[str, str, str, float]]:
+    """Per stored chat jid, its newest standing reaction: message id, sender, emoji and when (julian day)."""
+    if not _table_exists(conn, "message_reactions"):
+        return {}
+    return {
+        row[0]: row[1:]
+        for row in conn.execute(  # with MAX(), SQLite takes the other columns from that same row
+            "SELECT chat_jid, message_id, sender, emoji, MAX(julianday(reacted_at)) FROM message_reactions"
+            " WHERE emoji <> '' AND julianday(reacted_at) IS NOT NULL GROUP BY chat_jid"
+        )
+    }
+
+
+def _newer_reaction(
+    latest: dict[str, tuple[str, str, str, float]], forms: list[str], stamp: datetime | None
+) -> tuple[str, str, str, float] | None:
+    """The conversation's newest reaction when it came after its last message."""
+    found = max((latest[f] for f in forms if f in latest), key=lambda r: r[3], default=None)
+    if found is None or stamp is None:
+        return None
+    return found if found[3] > stamp.timestamp() / 86400 + _UNIX_EPOCH_JULIAN else None
+
+
+def _reaction_preview(
+    conn: sqlite3.Connection, forms: list[str], reaction: tuple[str, str, str, float], who: str | None, deleted: str
+) -> str:
+    message_id, _, emoji, _ = reaction
+    row = conn.execute(
+        f"SELECT content, media_type, filename, {deleted} FROM messages"
+        f" WHERE id = ? AND chat_jid IN ({_marks(forms)}) LIMIT 1",
+        [message_id, *forms],
+    ).fetchone()
+    did = f"{who} reacted" if who else "Reacted"
+    if row is None or row[3]:
+        return f"{did} {emoji} to a message"
+    return f"{did} {emoji} to: “{_preview(row[0], row[1], row[2], False, None)}”"[:PREVIEW_MAX]
 
 
 def _group_info(conn: sqlite3.Connection, jids: list[str]) -> dict[str, dict[str, object]]:
@@ -431,14 +472,19 @@ def list_chats_page(
     only_jid: str | None = None,
     before: str | None = None,
     keep_ties: bool = False,
+    channels: bool | None = None,
 ) -> tuple[list[ChatSummary], int, bool]:
     """One page of the chat list, how many chats are archived, and whether older chats remain.
 
     The first page is pinned chats first, then newest first. With `before` (the last_message timestamp of the last
     chat the caller has) the next page is the unpinned chats strictly older than it: pinned chats are all on the first
     page. `keep_ties` keeps chats that share the boundary instant together, so a cursor never skips one.
+    `channels` False leaves followed channels out (and out of the archived count), True lists only them. A custom list
+    keeps a channel that was put in it.
     """
     convs = _conversations(conn)
+    if channels is not None and _list_id(filter) is None:
+        convs = [c for c in convs if c.jid.endswith("@newsletter") == channels]
     states = _states(conn, convs)
     archived_count = sum(1 for c in convs if states.get(c.jid, _State()).archived)
     list_id = _list_id(filter)
@@ -452,10 +498,8 @@ def list_chats_page(
         convs = [c for c in convs if members & {c.jid, *c.forms}]
 
     mcols = _columns(conn, "messages")
-    deleted_sql = (
-        f"{'deleted_at' if 'deleted_at' in mcols else 'NULL'}, "
-        f"COALESCE({'is_system_message' if 'is_system_message' in mcols else '0'}, 0)"
-    )
+    deleted_col = "deleted_at" if "deleted_at" in mcols else "NULL"
+    deleted_sql = f"{deleted_col}, COALESCE({'is_system_message' if 'is_system_message' in mcols else '0'}, 0)"
     store_dir = _db_dir(conn)
     now = time.time()
     counter = UnreadCounter(conn, appconn)
@@ -487,6 +531,9 @@ def list_chats_page(
     people = [form for c, _ in found if kinds[c.jid] == "private" for form in c.forms]
     resolved = resolve_display_names(conn, people)
     senders = {last[2] for c, last in found if kinds[c.jid] in GROUP_KINDS and last[2] and not last[6]}
+    latest = _latest_reactions(conn)
+    reactions = {c.jid: r for c, last in found if (r := _newer_reaction(latest, c.forms, parse_ts(last[5])))}
+    senders |= {r[1] for jid, r in reactions.items() if kinds[jid] in GROUP_KINDS}
     sender_names = resolve_display_names(conn, senders)
 
     last_ticks = _ticks(
@@ -538,6 +585,16 @@ def list_chats_page(
             _voice_seconds(store_dir, conv.forms, chat_jid, filename, mid) if media_type in ("audio", "ptt") else None
         )
         muted = state.muted_until == -1 or state.muted_until > now
+        preview = _preview(content, media_type, filename, bool(deleted_at), voice)
+        reaction = reactions.get(conv.jid)
+        if reaction is not None:
+            reactor = reaction[1]
+            who = None
+            if _bare(reactor) in _own_ids(conn, store_dir, conv.forms):
+                who = "You"
+            elif in_group:
+                who = sender_names[reactor].name if reactor in sender_names else f"+{_bare(reactor)}"
+            preview = _reaction_preview(conn, conv.forms, reaction, who, deleted_col)
         summaries.append(
             ChatSummary(
                 jid=conv.jid,
@@ -548,11 +605,12 @@ def list_chats_page(
                     id=mid,
                     sender_name=prefix,
                     from_me=bool(from_me),
-                    preview=_preview(content, media_type, filename, bool(deleted_at), voice),
+                    preview=preview,
                     media_type=media_type or None,
                     deleted=bool(deleted_at),
                     timestamp_iso=stamped.isoformat() if stamped else str(stamp),
                     ticks=last_ticks.get(conv.jid),
+                    reaction=reaction is not None,
                 ),
                 unread=counter.count(conv.forms, state.last_read_at, state.history_unread),
                 marked_unread=counter.dot(conv.forms + [conv.jid], state.marked_unread, state.marked_changed_at),
@@ -634,7 +692,7 @@ def _has_unread_mention(
                    WHERE q.id = {quote_id} AND q.chat_jid IN ({marks}) AND COALESCE(q.is_from_me, 0) = 1)
         FROM messages m
         WHERE m.chat_jid IN ({marks}) AND COALESCE(m.is_from_me, 0) = 0 AND COALESCE(m.is_system_message, 0) = 0
-          {deleted} AND {NOT_POLL_VOTE.replace("content", "m.content")}
+          {deleted} AND {SHOWN.replace("content", "m.content")}
           AND m.timestamp >= date(?, '-1 day') AND datetime(m.timestamp) > datetime(?)""",
         (*forms, *forms, bound, bound),
     ).fetchall()
@@ -851,11 +909,11 @@ def _own_ids(conn: sqlite3.Connection, store_dir: Path | None, forms: list[str])
 
 def own_text_filter(*, deleted_col: bool = True) -> str:
     """SQL condition (no leading AND) for the user's own plain-text messages: sent by me, no media, not empty, not a
-    poll or contact card, not deleted. Shared by the draft prompt's examples and the history coverage count."""
+    poll, contact card or reaction, not deleted. Shared by the draft prompt's examples and the history coverage count."""
     return (
         "COALESCE(is_from_me, 0) = 1 AND COALESCE(media_type, '') = '' AND TRIM(COALESCE(content, '')) <> ''"
         " AND content NOT LIKE '[Poll: %' AND content NOT LIKE '[Contact: %'"
-        + (" AND deleted_at IS NULL" if deleted_col else "")
+        " AND content NOT LIKE '[Reaction: %'" + (" AND deleted_at IS NULL" if deleted_col else "")
     )
 
 
@@ -909,7 +967,7 @@ def _message_select(cols: set[str], forms: list[str]) -> str:
                AND (COALESCE({col("direct_path", "''")}, '') <> '' OR COALESCE({col("url", "''")}, '') <> '')
         FROM messages
         WHERE chat_jid IN ({_marks(forms)}) AND julianday(timestamp) IS NOT NULL
-          AND {NOT_POLL_VOTE}"""
+          AND {SHOWN}"""
 
 
 def get_message(conn: sqlite3.Connection, chat_jid: str, message_id: str) -> MessageView | None:

@@ -11,7 +11,7 @@ import { useChats } from '../useChats'
 
 const SEARCH_DEBOUNCE_MS = 250
 
-export function ChatList({ archived = false }: { archived?: boolean }) {
+export function ChatList({ archived = false, openJid }: { archived?: boolean; openJid?: string }) {
   const [picked, setFilter] = useState<Filter>('all')
   const [chips, setChips] = useState<FilterChip[] | null>(null)
   const [text, setText] = useState('')
@@ -142,7 +142,7 @@ export function ChatList({ archived = false }: { archived?: boolean }) {
             </li>
           )}
           {chats.map((chat) => (
-            <ChatRow key={chat.jid} chat={chat} today={today} />
+            <ChatRow key={chat.jid} chat={chat} today={today} open={chat.jid === openJid} />
           ))}
         </ul>
       )}

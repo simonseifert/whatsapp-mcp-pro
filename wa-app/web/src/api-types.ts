@@ -9,6 +9,8 @@ export type LastMessage = {
   deleted: boolean
   timestamp_iso: string
   ticks: 'sent' | 'delivered' | 'read' | null
+  /** The preview is a reaction newer than this message, complete with who reacted: no sender or ticks in front. */
+  reaction?: boolean
 }
 
 export type ChatSummary = {

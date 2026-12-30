@@ -9,7 +9,7 @@ import { subscribeLive } from '../live'
 const LIVE_REFRESH_MS = 300
 
 /** My communities, each with the groups I am in: announcements first, then the newest. */
-export function Communities() {
+export function Communities({ openJid }: { openJid?: string }) {
   const [communities, setCommunities] = useState<Community[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -68,7 +68,7 @@ export function Communities() {
           </div>
           <ul className="ls">
             {community.chats.map((chat) => (
-              <ChatRow key={chat.jid} chat={chat} />
+              <ChatRow key={chat.jid} chat={chat} open={chat.jid === openJid} />
             ))}
             {community.quiet.map((group) => (
               <li key={group.jid}>

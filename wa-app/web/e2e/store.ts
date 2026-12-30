@@ -41,6 +41,20 @@ export class FakeBridge {
     this.added.push([chat, id])
   }
 
+  /** A set of photos sent in one go. The files are not there: a spec answers the media requests itself. */
+  insertPhotos(chat: string, name: string, count: number, fromMe = false): string[] {
+    const run = Date.now().toString(36)
+    const ids = Array.from({ length: count }, (_, i) => `${name}${i}-${run}`)
+    this.run((db) => {
+      const add = db.prepare(
+        "INSERT OR REPLACE INTO messages (id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, media_key, direct_path) VALUES (?,?,?,'',?,?,'image',?,x'01','/x')",
+      )
+      ids.forEach((id, i) => add.run(id, chat, chat, stamp((count - i) / 60), fromMe ? 1 : 0, `${id}.jpg`))
+    })
+    this.added.push(...ids.map((id): [string, string] => [chat, id]))
+    return ids
+  }
+
   /** Adds `count` fictional filler chats (one message each), all older than every fixture chat, `Filler 000` newest. */
   insertFillerChats(count: number): void {
     const run = Date.now().toString(36) // unique per run: moved rows keep their ids

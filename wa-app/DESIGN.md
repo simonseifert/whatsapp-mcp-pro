@@ -257,7 +257,7 @@ wallpaper, no green ticks (F4). Simon's taste rules hold: Geist, hairline border
 accent, dark by default, no glass, no purple (F5).
 
 Must-match conventions it keeps: chats list then chat, bottom tabs on phones, two
-panes on desktop, own messages right, day separators, reply quotes, reactions under the
+panes with a tab rail on desktop, own messages right, day separators, reply quotes, reactions under the
 bubble, voice notes as play plus waveform.
 
 ## Colors
@@ -308,8 +308,8 @@ labels. Message text is never restyled: what people typed is shown as typed.
   `xl` 24 between sections, `xxl` 32 above the large title.
 - Rows are 72 px with a 48 px avatar. Touch targets are at least 44 px (`touch`).
 - Bubbles max 80% of the chat width on phones, 560 px on desktop.
-- Desktop (from 900 px): two panes, list 380 px fixed, chat fills the rest with the
-  conversation column capped at 760 px. Phones: one pane, the chat slides over.
+- Desktop (from 900 px): two panes, an 88 px tab rail and a 320 to 380 px list,
+  chat fills the rest with a 5% margin at the sides, capped at 1040 px. The open chat's row is surface-2. Phones: one pane, the chat slides over.
 - Safe areas respected (`viewport-fit=cover`), composer and tab bar sit above the
   home indicator.
 
@@ -344,6 +344,9 @@ card and its label, the composer input, and the tab bar (idle and active).
   dismiss. Tapping a row puts the text in the composer; it never sends.
 - **Voice note**: play button, waveform, duration; "Show text" under it reveals the
   transcript in body text inside the same bubble.
+- **Album**: photos sent within five minutes of each other, with nothing else on them, share one bubble: up to four
+  square tiles, the rest behind "+N". The viewer goes through all of them.
+- **Reactions in the list**: "Ana reacted 👍 to: “…”" as the preview. A reaction is never unread and never moves a chat.
 - **Deleted**: outline-only bubble, italic muted "Poruka je obrisana" / "Message deleted".
 
 ## Do's and Don'ts

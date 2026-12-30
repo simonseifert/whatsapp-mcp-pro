@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from . import appdb, store
 from .config import Settings
 from .live import Event
-from .unread import NOT_POLL_VOTE
+from .unread import SHOWN
 
 logger = logging.getLogger("wa_app.search")
 
@@ -28,6 +28,7 @@ BATCH = 2000
 DEFAULT_LIMIT = 30
 SNIPPET_TOKENS = 14
 META_ROWID = "search_rowid"
+META_NO_REACTIONS = "search_no_reactions"
 META_EDIT = "search_edit_id"
 
 # Reads and writes of one message happen under this lock, so two writers never interleave a stale read with a write.
@@ -93,7 +94,7 @@ def _put(appconn: sqlite3.Connection, forms: list[str], chat_jid: str, message_i
 def _body(content: str | None, media_type: str | None, transcript: str | None) -> str | None:
     """The text to index for one row, or None when it has none worth finding."""
     text = (content or "").strip()
-    if text.startswith(("[Poll: ", "[Contact: ")):
+    if text.startswith(("[Poll: ", "[Contact: ", "[Reaction: ")):
         return None
     if not text and media_type in ("audio", "ptt"):
         text = (transcript or "").strip()
@@ -173,6 +174,23 @@ def _set_meta(appconn: sqlite3.Connection, key: str, value: int) -> None:
     appconn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, str(value)))
 
 
+def _forget_reactions(appconn: sqlite3.Connection) -> None:
+    """Once per index: drop the reaction rows older versions indexed as messages. No chat shows them any more, so a hit
+    would lead nowhere."""
+    if _meta_int(appconn, META_NO_REACTIONS):
+        return
+    appconn.execute("BEGIN")
+    try:
+        stale = "SELECT rowid FROM msg_fts WHERE body LIKE '[Reaction: %'"
+        appconn.execute(f"DELETE FROM msg_fts_keys WHERE fts_rowid IN ({stale})")
+        appconn.execute(f"DELETE FROM msg_fts WHERE rowid IN ({stale})")
+        _set_meta(appconn, META_NO_REACTIONS, 1)
+        appconn.execute("COMMIT")
+    except BaseException:
+        appconn.execute("ROLLBACK")
+        raise
+
+
 def index_messages(
     appconn: sqlite3.Connection,
     ro: sqlite3.Connection,
@@ -183,7 +201,8 @@ def index_messages(
     """Backfill the index from the bridge's rows after `since_rowid` (default: where the last run stopped, kept in
     meta 'search_rowid'), 2000 rows at a time, saving the position after each batch so a restart resumes. Returns how
     many messages were indexed. `max_batches` stops early (used to bound one unit of work)."""
-    with appdb.db_lock:
+    with _index_lock, appdb.db_lock:
+        _forget_reactions(appconn)
         start = since_rowid if since_rowid is not None else (_meta_int(appconn, META_ROWID) or 0)
     deleted, system = _columns(ro)
     total = 0
@@ -203,13 +222,12 @@ def _batch(
 ) -> tuple[int, int | None]:
     with _index_lock:
         rows = ro.execute(
-            _SELECT.format(deleted=deleted, system=system)
-            + f" WHERE rowid > ? AND {NOT_POLL_VOTE} ORDER BY rowid LIMIT ?",
+            _SELECT.format(deleted=deleted, system=system) + f" WHERE rowid > ? AND {SHOWN} ORDER BY rowid LIMIT ?",
             (start, BATCH),
         ).fetchall()
         if not rows:
             top = ro.execute("SELECT COALESCE(MAX(rowid), 0) FROM messages").fetchone()[0]
-            if top > start:  # only poll votes remained
+            if top > start:  # only poll votes and reactions remained
                 with appdb.db_lock:
                     _set_meta(appconn, META_ROWID, top)
             return 0, None

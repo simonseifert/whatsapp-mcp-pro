@@ -58,7 +58,7 @@ def _unread_rows(
     where = (
         f"chat_jid IN ({marks}) AND COALESCE(is_from_me, 0) = 0 AND COALESCE(is_system_message, 0) = 0 {deleted}"
         " AND substr(id, 1, 7) <> 'import-' AND julianday(timestamp) IS NOT NULL"
-        f" AND {unread.NOT_POLL_VOTE} AND julianday(timestamp) <= julianday(?)"
+        f" AND {unread.SHOWN} AND julianday(timestamp) <= julianday(?)"
     )
     args: list[object] = [*forms, up_to.isoformat(sep=" ")]
     if marker_bound is not None:

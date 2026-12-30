@@ -12,6 +12,39 @@ const msg = (id: string, at: Date, extra: Partial<MessageView> = {}): MessageVie
 })
 const now = new Date(2026, 10, 22, 12, 0)
 
+const photo = (id: string, minute: number, extra: Partial<MessageView> = {}): MessageView =>
+  msg(id, new Date(2026, 10, 22, 9, minute), {
+    text: null,
+    media: { type: 'image', filename: null, duration_s: null, has_file: true, downloadable: false, size_bytes: null },
+    ...extra,
+  })
+const shape = (messages: MessageView[]) =>
+  toItems(messages, true, now).flatMap((i) =>
+    i.kind === 'album' ? [i.messages.map((m) => m.id).join('+')] : i.kind === 'message' ? [i.message.id] : [],
+  )
+
+describe('albums', () => {
+  it('joins photos sent together, with the sender and the tail of the whole run', () => {
+    const items = toItems([msg('0', new Date(2026, 10, 22, 9, 0)), photo('1', 1), photo('2', 1), photo('3', 2)], true, now)
+    expect(items.at(-1)).toMatchObject({ kind: 'album', showSender: false, tail: true })
+    expect(shape([photo('1', 1), photo('2', 1), photo('3', 2)])).toEqual(['1+2+3'])
+  })
+
+  it('leaves a single photo, and one with anything of its own, as a message', () => {
+    expect(shape([photo('1', 1)])).toEqual(['1'])
+    expect(shape([photo('1', 1), photo('2', 1, { text: 'caption' }), photo('3', 1)])).toEqual(['1', '2', '3'])
+    expect(shape([photo('1', 1), photo('2', 1, { deleted: true })])).toEqual(['1', '2'])
+    expect(shape([photo('1', 1), photo('2', 1, { forwarded: true })])).toEqual(['1', '2'])
+  })
+
+  it('splits at another sender, a gap over five minutes, and photos that cannot be loaded', () => {
+    expect(shape([photo('1', 1), photo('2', 1), photo('3', 1, { sender_jid: 'b' }), photo('4', 1, { sender_jid: 'b' })])).toEqual(['1+2', '3+4'])
+    expect(shape([photo('1', 1), photo('2', 7), photo('3', 8)])).toEqual(['1', '2+3'])
+    const lost = photo('2', 1)
+    expect(shape([photo('1', 1), { ...lost, media: { ...lost.media!, has_file: false } }])).toEqual(['1', '2'])
+  })
+})
+
 describe('toItems', () => {
   it('puts the tail on the last of a run, the sender on the first, and separators between days', () => {
     const items = toItems(

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Route, Routes, useMatch } from 'react-router'
+import { Route, Routes, useLocation, useMatch } from 'react-router'
 import { setOpenChat } from '../live'
 import { resetResync, resyncPush } from '../push'
 import { TabBar } from '../components/TabBar'
@@ -7,6 +7,7 @@ import { UpdateRow } from '../components/UpdateRow'
 import { Chat } from './Chat'
 import { ChatList } from './ChatList'
 import { Calls } from './Calls'
+import { Channels } from './Channels'
 import { Communities } from './Communities'
 import { Starred } from './Starred'
 import { Search } from './Search'
@@ -33,9 +34,19 @@ function useLeavingJid(jid: string | undefined): string | undefined {
   return leaving
 }
 
+/** Where the list pane is. Opening a chat changes the URL, but the list stays on the tab it was opened from. */
+function useListLocation() {
+  const location = useLocation()
+  const [list, setList] = useState(() => (inChat(location.pathname) ? { ...location, pathname: '/', search: '' } : location))
+  if (!inChat(location.pathname) && location !== list) setList(location)
+  return list
+}
+const inChat = (path: string) => path.startsWith('/chat/')
+
 export function AppShell({ onLogout }: { onLogout: (everywhere: boolean) => void }) {
   const jid = useMatch('/chat/:jid')?.params.jid
   const leaving = useLeavingJid(jid)
+  const list = useListLocation()
   const shown = jid ?? leaving
   // Only the route's chat counts as open, not the one sliding out. The open Chat reports its own canonical jid (the
   // route may carry an LID); here only "no chat" is reported.
@@ -51,20 +62,21 @@ export function AppShell({ onLogout }: { onLogout: (everywhere: boolean) => void
     <main className={jid ? 'shell has-chat' : 'shell'}>
       <section className="pane-list" aria-label="Navigation">
         <UpdateRow banner />
-        <Routes>
-          <Route path="/" element={<ChatList />} />
+        <Routes location={list}>
+          <Route path="/" element={<ChatList openJid={jid} />} />
           <Route path="/search" element={<Search />} />
           <Route path="/starred" element={<Starred />} />
-          <Route path="/archived" element={<ChatList archived />} />
-          <Route path="/communities" element={<Communities />} />
+          <Route path="/archived" element={<ChatList archived openJid={jid} />} />
+          <Route path="/channels" element={<Channels openJid={jid} />} />
+          <Route path="/communities" element={<Communities openJid={jid} />} />
           <Route path="/calls" element={<Calls />} />
           <Route path="/settings" element={<Settings onLogout={onLogout} />} />
-          <Route path="*" element={<ChatList />} />
+          <Route path="*" element={<ChatList openJid={jid} />} />
         </Routes>
-        <TabBar />
+        <TabBar pathname={list.pathname} />
       </section>
       <section className="pane-detail" aria-label="Chat">
-        {shown ? <Chat key={shown} jid={shown} active={jid !== undefined} /> : <p className="select-chat">Select a chat</p>}
+        {shown ? <Chat key={shown} jid={shown} active={jid !== undefined} backTo={list.pathname + list.search} /> : <p className="select-chat">Select a chat</p>}
       </section>
     </main>
   )
