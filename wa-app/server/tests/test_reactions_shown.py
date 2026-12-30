@@ -94,13 +94,17 @@ def test_live_updates_the_row_and_sends_no_message(settings: Settings, conns: Co
     assert chat["last_message"]["reaction"] is True
 
 
-def test_search_forgets_reactions_indexed_before(settings: Settings, conns: Conns) -> None:
+@pytest.mark.parametrize("startup", [True, False])
+def test_search_forgets_reactions_indexed_before(settings: Settings, conns: Conns, startup: bool) -> None:
     ro, app = conns
     search.index_messages(app, ro)
     app.execute("DELETE FROM meta WHERE key=?", (search.META_NO_REACTIONS,))  # an index from an older version
     search._put(app, [fx.ANA], fx.ANA, "OLD", 1, "[Reaction: 👍]")
     kept = app.execute("SELECT COUNT(*) FROM msg_fts").fetchone()[0] - 1
-    search.index_messages(app, ro)
+    if startup:  # what the app runs when it starts, with nothing new to index
+        search.Indexer(settings, app).backfill_step()
+    else:
+        search.index_messages(app, ro)
     assert app.execute("SELECT COUNT(*) FROM msg_fts").fetchone()[0] == kept
     assert app.execute("SELECT COUNT(*) FROM msg_fts_keys").fetchone()[0] == kept
     assert not app.execute("SELECT 1 FROM msg_fts WHERE body LIKE '[Reaction%'").fetchone()

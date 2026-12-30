@@ -202,8 +202,7 @@ def index_messages(
     """Backfill the index from the bridge's rows after `since_rowid` (default: where the last run stopped, kept in
     meta 'search_rowid'), 2000 rows at a time, saving the position after each batch so a restart resumes. Returns how
     many messages were indexed. `max_batches` stops early (used to bound one unit of work)."""
-    with _index_lock, appdb.db_lock:
-        _forget_reactions(appconn)
+    with appdb.db_lock:
         start = since_rowid if since_rowid is not None else (_meta_int(appconn, META_ROWID) or 0)
     deleted, system = _columns(ro)
     total = 0
@@ -222,6 +221,8 @@ def _batch(
     appconn: sqlite3.Connection, ro: sqlite3.Connection, start: int, deleted: str, system: str
 ) -> tuple[int, int | None]:
     with _index_lock:
+        with appdb.db_lock:
+            _forget_reactions(appconn)
         rows = ro.execute(
             _SELECT.format(deleted=deleted, system=system) + f" WHERE rowid > ? AND {SHOWN} ORDER BY rowid LIMIT ?",
             (start, BATCH),
