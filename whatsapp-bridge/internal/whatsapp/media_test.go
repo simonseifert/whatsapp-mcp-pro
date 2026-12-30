@@ -358,3 +358,20 @@ func TestContactsArrayCappedAtTenCards(t *testing.T) {
 		t.Errorf("card 11 kept: %q", got)
 	}
 }
+
+func TestTypedMarkersAreNotMarkers(t *testing.T) {
+	for _, typed := range []string{"[Reaction: 👍] call me", "[Poll Vote: Friday]", "[poll vote: x"} {
+		for name, msg := range map[string]*waE2E.Message{
+			"text":    {Conversation: proto.String(typed)},
+			"caption": {ImageMessage: &waE2E.ImageMessage{Caption: proto.String(typed)}},
+		} {
+			if got := ExtractTextContent(msg); got != "\u200b"+typed {
+				t.Errorf("%s %q stored as %q", name, typed, got)
+			}
+		}
+	}
+	real := &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{Text: proto.String("👍")}}
+	if got := ExtractTextContent(real); got != "[Reaction: 👍]" {
+		t.Errorf("reaction = %q", got)
+	}
+}

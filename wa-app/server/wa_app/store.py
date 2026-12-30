@@ -14,7 +14,7 @@ from typing import Literal
 from . import appdb
 from .config import Settings
 from .mcp_lib import resolve_display_names
-from .unread import SHOWN, UnreadCounter
+from .unread import SHOWN, UnreadCounter, is_reaction, shown
 
 # "all", "unread", "favourites", "groups", "mentions", or "list:<id>" (a custom list, see lists.py).
 ChatFilter = str
@@ -692,7 +692,7 @@ def _has_unread_mention(
                    WHERE q.id = {quote_id} AND q.chat_jid IN ({marks}) AND COALESCE(q.is_from_me, 0) = 1)
         FROM messages m
         WHERE m.chat_jid IN ({marks}) AND COALESCE(m.is_from_me, 0) = 0 AND COALESCE(m.is_system_message, 0) = 0
-          {deleted} AND {SHOWN.replace("content", "m.content")}
+          {deleted} AND {shown("m.")}
           AND m.timestamp >= date(?, '-1 day') AND datetime(m.timestamp) > datetime(?)""",
         (*forms, *forms, bound, bound),
     ).fetchall()
@@ -913,7 +913,8 @@ def own_text_filter(*, deleted_col: bool = True) -> str:
     return (
         "COALESCE(is_from_me, 0) = 1 AND COALESCE(media_type, '') = '' AND TRIM(COALESCE(content, '')) <> ''"
         " AND content NOT LIKE '[Poll: %' AND content NOT LIKE '[Contact: %'"
-        " AND content NOT LIKE '[Reaction: %'" + (" AND deleted_at IS NULL" if deleted_col else "")
+        ""
+        f" AND NOT {is_reaction()}" + (" AND deleted_at IS NULL" if deleted_col else "")
     )
 
 

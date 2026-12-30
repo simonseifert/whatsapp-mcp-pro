@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from . import appdb, store
 from .config import Settings
 from .live import Event
-from .unread import SHOWN
+from .unread import SHOWN, is_reaction
 
 logger = logging.getLogger("wa_app.search")
 
@@ -94,7 +94,7 @@ def _put(appconn: sqlite3.Connection, forms: list[str], chat_jid: str, message_i
 def _body(content: str | None, media_type: str | None, transcript: str | None) -> str | None:
     """The text to index for one row, or None when it has none worth finding."""
     text = (content or "").strip()
-    if text.startswith(("[Poll: ", "[Contact: ", "[Reaction: ")):
+    if text.startswith(("[Poll: ", "[Contact: ")):
         return None
     if not text and media_type in ("audio", "ptt"):
         text = (transcript or "").strip()
@@ -181,7 +181,8 @@ def _forget_reactions(appconn: sqlite3.Connection) -> None:
         return
     appconn.execute("BEGIN")
     try:
-        stale = "SELECT rowid FROM msg_fts WHERE body LIKE '[Reaction: %'"
+        reaction = is_reaction(content="body", media_type="NULL")  # the index holds text only
+        stale = f"SELECT rowid FROM msg_fts WHERE {reaction}"
         appconn.execute(f"DELETE FROM msg_fts_keys WHERE fts_rowid IN ({stale})")
         appconn.execute(f"DELETE FROM msg_fts WHERE rowid IN ({stale})")
         _set_meta(appconn, META_NO_REACTIONS, 1)

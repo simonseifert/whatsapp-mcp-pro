@@ -15,8 +15,26 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ExtractTextContent extracts text content from a WhatsApp message
+// ExtractTextContent extracts text content from a WhatsApp message.
+//
+// Reactions and poll votes are stored as text rows with a marker in front, and
+// readers leave those rows out of the chat. A person can type the same marker,
+// so typed text that starts with one gets an invisible character in front:
+// nobody can send a message that the chat then does not show.
 func ExtractTextContent(msg *waE2E.Message) string {
+	text := extractText(msg)
+	if msg.GetReactionMessage() != nil {
+		return text
+	}
+	for _, marker := range []string{"[Reaction:", "[Poll Vote:"} {
+		if len(text) >= len(marker) && strings.EqualFold(text[:len(marker)], marker) {
+			return "\u200b" + text
+		}
+	}
+	return text
+}
+
+func extractText(msg *waE2E.Message) string {
 	if msg == nil {
 		return ""
 	}

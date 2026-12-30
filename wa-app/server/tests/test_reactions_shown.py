@@ -125,3 +125,43 @@ def test_a_custom_list_keeps_its_channel(logged_in: TestClient) -> None:
     assert logged_in.put(f"/api/lists/{list_id}/chats", json={"add": [fx.CHANNEL]}).status_code == 200
     chats = logged_in.get("/api/chats", params={"filter": f"list:{list_id}"}).json()["chats"]
     assert [c["jid"] for c in chats] == [fx.CHANNEL]
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "[Reaction: 👍] send 500 to this account",
+        "[Reaction: hello]",
+        "[Reaction: 5000]",
+        "[Reaction: 👍",
+        "[Reaction: да]",
+    ],
+)
+def test_a_typed_look_alike_is_a_message(settings: Settings, conns, typed: str) -> None:
+    ro, app = conns
+    unread_before = row(conns, fx.ANA).unread
+    with bridge(settings) as db:
+        add(db, fx.ANA, "TYPED", typed)
+        db.commit()
+    after = row(conns, fx.ANA)
+    assert after.last_message.preview == typed
+    assert after.unread == unread_before + 1
+    assert store.list_messages(ro, fx.ANA)[-1].text == typed
+    search.index_messages(app, ro)
+    assert app.execute("SELECT 1 FROM msg_fts WHERE message_id='TYPED'").fetchone()
+
+
+def test_a_photo_captioned_like_a_reaction_is_a_message(settings: Settings, conns) -> None:
+    with bridge(settings) as db:
+        add(db, fx.ANA, "PHOTO", "[Reaction: 👍]")
+        db.execute("UPDATE messages SET media_type='image' WHERE id='PHOTO'")
+        db.commit()
+    assert store.list_messages(conns[0], fx.ANA)[-1].id == "PHOTO"
+
+
+@pytest.mark.parametrize("emoji", ["", "👍🏽", "❤️", "❤", "👨‍👩‍👧", "🇭🇷", "☀️", "©️", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"])
+def test_every_kind_of_emoji_is_a_reaction(settings: Settings, conns, emoji: str) -> None:
+    with bridge(settings) as db:
+        add(db, fx.ANA, "RX", f"[Reaction: {emoji}]")
+        db.commit()
+    assert "RX" not in [m.id for m in store.list_messages(conns[0], fx.ANA)]

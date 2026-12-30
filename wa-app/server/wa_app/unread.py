@@ -22,7 +22,27 @@ if TYPE_CHECKING:
 # The bridge stores poll votes and reactions as messages of their own. The chat view shows them on the message they
 # belong to (poll_current_votes, message_reactions), never as bubbles, so they must not count as unread, be sent a
 # receipt, push or become a chat's last message either. One definition, used everywhere.
-SHOWN = "(content IS NULL OR (content NOT LIKE '[Poll Vote:%' AND content NOT LIKE '[Reaction: %'))"
+#
+# The marker is text, and people can type it too. So a row is a reaction only when it is nothing but the marker around
+# emoji characters, with no media: hiding that can never hide words. For votes, whose text is free, the bridge makes a
+# typed marker unlike its own (ExtractTextContent).
+_EMOJI = "\u200d\ufe0f\u20e3\u00a9\u00ae\u203c-\u2bff\u3030\u303d\u3297\u3299\U0001f000-\U0001faff\U000e0020-\U000e007f"
+
+
+def is_reaction(content: str = "content", media_type: str = "media_type") -> str:
+    """SQL condition: the row is the bridge's copy of a reaction (an empty one is a reaction taken back)."""
+    return (
+        f"(COALESCE({media_type}, '') = '' AND {content} GLOB '[[]Reaction: *]'"
+        f" AND substr({content}, 12, length({content}) - 12) NOT GLOB '*[^{_EMOJI}]*')"
+    )
+
+
+def shown(alias: str = "") -> str:
+    content, media_type = f"{alias}content", f"{alias}media_type"
+    return f"({content} IS NULL OR ({content} NOT LIKE '[Poll Vote:%' AND NOT {is_reaction(content, media_type)}))"
+
+
+SHOWN = shown()
 
 
 def _placeholders(items: Sequence[object]) -> str:
