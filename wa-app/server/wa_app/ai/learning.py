@@ -270,7 +270,7 @@ def parse_rules(raw: str) -> str | None:
 
 def _gather(settings: Settings, appconn: sqlite3.Connection, chat_jid: str):  # noqa: ANN202
     with appdb.db_lock:
-        chat = ai_config.chat_ai(appconn, chat_jid)
+        chat = policy.chat_settings(settings, appconn, chat_jid)
         cfg = ai_config.effective_backend(appconn, chat_jid)
         secret = ai_config.backend_secret(appconn, settings, cfg.id) if cfg else None
         counted = appconn.execute("SELECT outcomes_since_distill FROM chat_ai WHERE chat_jid=?", (chat_jid,)).fetchone()

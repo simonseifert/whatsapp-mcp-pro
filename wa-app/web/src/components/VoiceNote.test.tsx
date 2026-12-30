@@ -38,6 +38,28 @@ describe('VoiceNote', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('translates the text on a tap, and offers nothing when there was no speech', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({ text: 'Vidimo se.', language: 'hr' }))
+      .mockResolvedValueOnce(json({ text: 'See you.' }))
+      .mockResolvedValueOnce(json({ text: '', language: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<VoiceNote chat="a@s.whatsapp.net" id="V1" durationS={5} />)
+    expect(screen.queryByRole('button', { name: 'Translate' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show text' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Translate' }))
+    expect(await screen.findByText('See you.')).toBeTruthy()
+    expect(fetchMock.mock.calls[1][0]).toContain('/messages/V1/translate')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide translation' }))
+    expect(screen.queryByText('See you.')).toBeNull()
+    cleanup()
+    render(<VoiceNote chat="a@s.whatsapp.net" id="V2" durationS={5} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Show text' }))
+    expect(await screen.findByText('No speech found')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Translate' })).toBeNull()
+  })
+
   it('shows the server error and lets the user try again', async () => {
     const fetchMock = vi
       .fn()

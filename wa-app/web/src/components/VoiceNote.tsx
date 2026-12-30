@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { apiFetch, ApiError, mediaUrl } from '../api'
 import { formatDuration } from '../format'
 import { Icon } from './Icon'
+import { Translation } from './Translation'
 
 const RATES = [1, 1.5, 2] as const
 const BARS = 30
@@ -20,7 +21,7 @@ type Text = { state: 'idle' } | { state: 'loading' } | { state: 'shown'; text: s
 
 type Props = { chat: string; id: string; durationS: number | null; onBroken?: () => void }
 
-/** Voice note: play/pause, a waveform drawn from the duration, speed 1x/1.5x/2x and "Show text". */
+/** Voice note: play/pause, a waveform drawn from the duration, speed 1x/1.5x/2x, "Show text" and its translation. */
 export function VoiceNote({ chat, id, durationS, onBroken }: Props) {
   const audio = useRef<HTMLAudioElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -28,6 +29,7 @@ export function VoiceNote({ chat, id, durationS, onBroken }: Props) {
   const [total, setTotal] = useState(durationS)
   const [rate, setRate] = useState<(typeof RATES)[number]>(1)
   const [text, setText] = useState<Text>({ state: 'idle' })
+  const [translate, setTranslate] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const bars = barHeights(id)
   const progress = total ? Math.min(1, current / total) : 0
@@ -145,9 +147,17 @@ export function VoiceNote({ chat, id, durationS, onBroken }: Props) {
         {text.state === 'shown' ? 'Hide text' : 'Show text'}
       </button>
       {text.state === 'shown' && (
-        <p className="vtext" dir="auto">
-          {text.text || 'No speech found'}
-        </p>
+        <>
+          <p className="vtext" dir="auto">
+            {text.text || 'No speech found'}
+          </p>
+          {text.text && (
+            <button type="button" className="vtoggle" onClick={() => setTranslate(!translate)} aria-expanded={translate}>
+              {translate ? 'Hide translation' : 'Translate'}
+            </button>
+          )}
+          {text.text && translate && <Translation chat={chat} id={id} text={text.text} />}
+        </>
       )}
       {error && (
         <p className="verr" role="alert">

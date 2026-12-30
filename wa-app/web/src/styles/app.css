@@ -1543,6 +1543,10 @@ input {
   display: block;
 }
 
+.voice .translation .txt {
+  padding-inline: 0; /* the voice block has its own */
+}
+
 .tolang {
   position: relative;
   display: inline-flex;

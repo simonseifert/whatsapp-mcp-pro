@@ -2,25 +2,47 @@
 
 import asyncio
 import json
+import sqlite3
 
 import pytest
 from starlette.testclient import TestClient
 
-from tests.conftest import ANA
+from tests.conftest import ANA, IVANA, IVANA_LID_SHELL
 from tests.test_ai_drafts import CLOUD, LOCAL, Fake, _insert, run
-from wa_app import store
-from wa_app.ai import backends, drafts, policy, translate
+from wa_app import appdb, store
+from wa_app.ai import backends, drafts, learning, policy, translate
+from wa_app.ai import config as ai_config
 from wa_app.ai.backends import BackendError
 
 ANSWER = json.dumps({"same": False, "translation": "Are you coming?\nSee you 👋"})
 
 
 def _build(settings, message_id):
-    ro = store.open_ro(settings)
+    ro, app = store.open_ro(settings), appdb.connect(settings)
     try:
-        return translate.build(ro, ANA, message_id, "en").prompt
+        return translate.build(ro, app, ANA, message_id, "en").prompt
     finally:
         ro.close()
+        app.close()
+
+
+def _transcript(settings, message_id, text):
+    app = appdb.connect(settings)
+    app.execute("INSERT INTO transcripts (message_id, chat_jid, text) VALUES (?,?,?)", (message_id, ANA, text))
+    app.commit()
+    app.close()
+
+
+def test_a_voice_message_uses_its_stored_text(settings) -> None:
+    _insert(settings, ANA, "V1", "", media_type="ptt")
+    with pytest.raises(translate.CannotTranslate):  # no text made yet
+        _build(settings, "V1")
+    _transcript(settings, "V1", "Vidimo se u subotu.")
+    assert "Vidimo se u subotu." in _build(settings, "V1").user
+    _insert(settings, ANA, "V2", "", media_type="ptt")
+    _transcript(settings, "V2", "")  # no speech found
+    with pytest.raises(translate.CannotTranslate):
+        _build(settings, "V2")
 
 
 def test_prompt_keeps_line_breaks_and_the_fence(settings) -> None:
@@ -49,17 +71,51 @@ def test_parse() -> None:
 
 def test_local_only_never_reaches_a_cloud_ai(settings) -> None:
     _insert(settings, ANA, "T1", "Dolaziš?")
+    _insert(settings, ANA, "V1", "", media_type="ptt")
+    _transcript(settings, "V1", "Vidimo se u subotu.")
 
     async def scenario(rig):
         rig.setup(backend=CLOUD, enabled=False, local_only=True)
-        with pytest.raises(policy.Refused):
-            await rig.worker.translate(ANA, "T1", "en")
+        for message_id in ("T1", "V1"):
+            with pytest.raises(policy.Refused):
+                await rig.worker.translate(ANA, message_id, "en")
         assert rig.fake.calls == []
         rig.setup(backend=LOCAL, enabled=False, local_only=True)
         assert (await rig.worker.translate(ANA, "T1", "en") or "").startswith("Are you")
         assert rig.rows() == []  # nothing is kept
 
     run(settings, scenario, fake=Fake(ANSWER))
+
+
+def test_local_only_counts_under_every_form_of_the_chat(settings, logged_in: TestClient) -> None:
+    _insert(settings, IVANA, "T1", "Dolaziš?")
+
+    async def scenario(rig):
+        rig.setup(chat=IVANA, backend=CLOUD)
+        ai_config.save_chat_ai(rig.appconn, IVANA_LID_SHELL, {"local_only": True})  # marked before the chats merged
+        with pytest.raises(policy.Refused):
+            await rig.worker.translate(IVANA, "T1", "en")
+        with pytest.raises(policy.Refused):
+            learning._gather(settings, rig.appconn, IVANA)
+        assert rig.fake.calls == []
+
+        url = f"/api/chats/{IVANA}/ai"
+        assert logged_in.get(url).json()["ai"]["local_only"] is True  # the switch shows what the gate does
+        assert logged_in.put(url, json={"note": "x"}).json()["ai"]["local_only"] is True
+        assert logged_in.put(url, json={"local_only": False}).json()["ai"]["local_only"] is False
+        assert await rig.worker.translate(IVANA, "T1", "en")
+
+    run(settings, scenario, fake=Fake(ANSWER))
+
+
+def test_an_unreadable_store_counts_as_local_only(settings, monkeypatch) -> None:
+    def broken(_settings):
+        raise sqlite3.OperationalError("no store")
+
+    app = appdb.connect(settings)
+    monkeypatch.setattr(store, "open_ro", broken)
+    assert policy.chat_settings(settings, app, ANA).local_only is True
+    app.close()
 
 
 def test_two_messages_at_once_but_not_the_same_one_twice(settings) -> None:
