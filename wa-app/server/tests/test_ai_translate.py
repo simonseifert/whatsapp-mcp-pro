@@ -8,7 +8,7 @@ from starlette.testclient import TestClient
 
 from tests.conftest import ANA
 from tests.test_ai_drafts import CLOUD, LOCAL, Fake, _insert, run
-from wa_app import store
+from wa_app import appdb, store
 from wa_app.ai import backends, drafts, policy, translate
 from wa_app.ai.backends import BackendError
 
@@ -16,11 +16,31 @@ ANSWER = json.dumps({"same": False, "translation": "Are you coming?\nSee you üë
 
 
 def _build(settings, message_id):
-    ro = store.open_ro(settings)
+    ro, app = store.open_ro(settings), appdb.connect(settings)
     try:
-        return translate.build(ro, ANA, message_id, "en").prompt
+        return translate.build(ro, app, ANA, message_id, "en").prompt
     finally:
         ro.close()
+        app.close()
+
+
+def _transcript(settings, message_id, text):
+    app = appdb.connect(settings)
+    app.execute("INSERT INTO transcripts (message_id, chat_jid, text) VALUES (?,?,?)", (message_id, ANA, text))
+    app.commit()
+    app.close()
+
+
+def test_a_voice_message_uses_its_stored_text(settings) -> None:
+    _insert(settings, ANA, "V1", "", media_type="ptt")
+    with pytest.raises(translate.CannotTranslate):  # no text made yet
+        _build(settings, "V1")
+    _transcript(settings, "V1", "Vidimo se u subotu.")
+    assert "Vidimo se u subotu." in _build(settings, "V1").user
+    _insert(settings, ANA, "V2", "", media_type="ptt")
+    _transcript(settings, "V2", "")  # no speech found
+    with pytest.raises(translate.CannotTranslate):
+        _build(settings, "V2")
 
 
 def test_prompt_keeps_line_breaks_and_the_fence(settings) -> None:
@@ -49,11 +69,14 @@ def test_parse() -> None:
 
 def test_local_only_never_reaches_a_cloud_ai(settings) -> None:
     _insert(settings, ANA, "T1", "Dolazi≈°?")
+    _insert(settings, ANA, "V1", "", media_type="ptt")
+    _transcript(settings, "V1", "Vidimo se u subotu.")
 
     async def scenario(rig):
         rig.setup(backend=CLOUD, enabled=False, local_only=True)
-        with pytest.raises(policy.Refused):
-            await rig.worker.translate(ANA, "T1", "en")
+        for message_id in ("T1", "V1"):
+            with pytest.raises(policy.Refused):
+                await rig.worker.translate(ANA, message_id, "en")
         assert rig.fake.calls == []
         rig.setup(backend=LOCAL, enabled=False, local_only=True)
         assert (await rig.worker.translate(ANA, "T1", "en") or "").startswith("Are you")

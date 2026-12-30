@@ -215,7 +215,7 @@ Chat menu → **Catch me up** sums up the unread messages, the last 50 or the la
 
 ### Translate a message
 
-Long press a message (or its ⋮ button on a computer) → **Translate**. The translation appears under the text; pick another language there and it is remembered on that device. Like the summary it runs only when you tap it, uses the chat's AI, keeps a "Local only" chat away from cloud ones, and is not stored or sent.
+Long press a message (or its ⋮ button on a computer) → **Translate**. The translation appears under the text; pick another language there and it is remembered on that device. Like the summary it runs only when you tap it, uses the chat's AI, keeps a "Local only" chat away from cloud ones, and is not stored or sent. For a voice message tap **Show text** first, then **Translate**; only the text goes to the AI, not the audio.
 
 ## History and draft context
 

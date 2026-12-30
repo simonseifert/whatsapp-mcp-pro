@@ -627,7 +627,9 @@ class DraftWorker:
     async def translate(self, chat_jid: str, message_id: str, to: str) -> str | None:
         """One message in the language `to`; None when it already is. Raises CannotTranslate, or as _on_tap."""
         raw, _ = await self._on_tap(
-            chat_jid, f"{chat_jid}/{message_id}", lambda ro: translate.build(ro, chat_jid, message_id, to)
+            chat_jid,
+            f"{chat_jid}/{message_id}",
+            lambda ro: translate.build(ro, self._appconn, chat_jid, message_id, to),
         )
         return translate.parse(raw)
 

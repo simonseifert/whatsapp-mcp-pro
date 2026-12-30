@@ -1,10 +1,10 @@
-"""Translate one message. Made on a tap, shown to the user, never stored or sent."""
+"""Translate one message, or the stored text of a voice message. Made on a tap, shown to the user, never stored or sent."""
 
 import json
 import sqlite3
 from dataclasses import dataclass
 
-from .. import store
+from .. import store, transcripts
 from . import prompt as prompts
 from .backends import BackendError, Prompt, strip_fence
 
@@ -37,11 +37,19 @@ class Source:
     prompt: Prompt
 
 
-def build(ro: sqlite3.Connection, chat_jid: str, message_id: str, to: str) -> Source:
+def build(ro: sqlite3.Connection, appconn: sqlite3.Connection, chat_jid: str, message_id: str, to: str) -> Source:
     message = store.get_message(ro, chat_jid, message_id)
-    if message is None or message.deleted or not (message.text or "").strip():
+    if message is None or message.deleted:
         raise CannotTranslate("There is no text to translate")
-    text = prompts._clean((message.text or "").replace("\r", "\n")).replace("```", "'''").strip()
+    body = message.text or ""
+    if not body.strip():  # a voice message: only a text that was already made, this never starts a transcription
+        found = transcripts._stored(appconn, message.id, message.chat_jid) or transcripts._stored(
+            appconn, message.id, chat_jid
+        )
+        body = found["text"] if found else ""
+    if not body.strip():
+        raise CannotTranslate("There is no text to translate")
+    text = prompts._clean(body.replace("\r", "\n")).replace("```", "'''").strip()
     if len(text) > MAX_CHARS:
         raise CannotTranslate("This message is too long to translate")
     system = (

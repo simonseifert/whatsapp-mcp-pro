@@ -12,6 +12,7 @@ All notable changes to this fork are recorded here. The format follows
   plain), kept per device. Blue and waves are the default; before, it was brown and plain.
 - wa-app: the app icon is now the dark mark on an amber tile, centred. Safari in dark mode put a white frame around the
   old dark tile.
+- wa-app: a voice message can be translated too: Show text, then Translate.
 - wa-app: channels have their own tab with their real names and pictures, and are no longer mixed into the chat list
   (a custom list keeps a channel put in it). The bridge asks for the names of followed channels once a day.
 - wa-app: photos sent in one go are one grid, and the photo viewer goes through all of them.
