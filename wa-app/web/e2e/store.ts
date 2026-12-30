@@ -73,6 +73,20 @@ export class FakeBridge {
     })
   }
 
+  /** Turns every message of a chat into my own, and returns the way back. */
+  allMine(name: string): () => void {
+    const inChat = 'chat_jid = (SELECT jid FROM chats WHERE name = ?)'
+    const theirs = this.run((db) => {
+      const ids = db.prepare(`SELECT id FROM messages WHERE is_from_me = 0 AND ${inChat}`).all(name)
+      db.prepare(`UPDATE messages SET is_from_me = 1 WHERE ${inChat}`).run(name)
+      return ids.map((r) => String(r.id))
+    })
+    return () =>
+      this.run((db) => {
+        for (const id of theirs) db.prepare(`UPDATE messages SET is_from_me = 0 WHERE id = ? AND ${inChat}`).run(id, name)
+      })
+  }
+
   /** Takes the inserted messages out of their chats. Rows are moved, not deleted: SQLite would hand a deleted newest
    *  rowid to the next insert, which no real bridge write does. */
   cleanup(): void {

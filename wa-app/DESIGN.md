@@ -12,9 +12,9 @@ colors:
   muted-foreground: "#a0a0a7"
   border: "#ffffff1a"
   bubble-them: "#1e1e21"
-  bubble-me: "#3a2b14"
-  on-bubble-me: "#fbefdc"
-  meta-on-bubble-me: "#d2bd9b"
+  bubble-me: "#1d3850"
+  on-bubble-me: "#e6f1fb"
+  meta-on-bubble-me: "#a6c0d6"
   draft-surface: "#1d1810"
   danger: "#ff6b5e"
   primary-light: "#a35e05"
@@ -27,9 +27,9 @@ colors:
   muted-foreground-light: "#67655f"
   border-light: "#0000001c"
   bubble-them-light: "#ebe8e1"
-  bubble-me-light: "#f3dfb8"
-  on-bubble-me-light: "#2b1d06"
-  meta-on-bubble-me-light: "#6a5426"
+  bubble-me-light: "#cfe1f1"
+  on-bubble-me-light: "#0f2434"
+  meta-on-bubble-me-light: "#41596c"
   draft-surface-light: "#faf1e2"
   danger-light: "#b3261e"
 typography:
@@ -275,8 +275,11 @@ Two themes from one set of roles. Dark is the default; light follows
 - **primary (amber)**: unread badges, the active tab, links, the draft card's outline,
   label and "Use" actions. Nothing else. In light the fill is `primary-light` and text
   uses the darker `primary-text-light` so it passes AA on the off-white.
-- **bubble-them / bubble-me**: received bubbles are neutral; own bubbles carry a low
-  amber tint with their own text and meta colours.
+- **bubble-them / bubble-me**: received bubbles are neutral; own bubbles are blue
+  with their own text and meta colours. Settings also offers grey, amber and brown (`src/styles/looks.css`); inside an
+  own bubble the accent, muted text and small surfaces follow the bubble, so every choice stays readable.
+- **chat background**: waves, our own line pattern, by default; dots, glow or plain in Settings. It is always faint and
+  sits behind the messages only.
 - **draft-surface**: a faint amber wash behind the draft card, plus a dashed
   `primary` outline.
 - **danger**: only for destructive confirmations, failed sends and the one-line warning that blocks a Save
@@ -358,6 +361,9 @@ card and its label, the composer input, and the tab bar (idle and active).
    squarer radius, full width, label. No "Send" on the draft card itself, only "Use".
 3. 2026-11-22, F5: one accent. Amber marks unread, the active tab and drafts only. No
    second accent colour, no gradients, no glassmorphism.
+   2026-12-30, Simon: own bubbles may have another colour and the chat a background, both his choice in Settings
+   ("have that in customization settings anyway so it can be changed"). "Glow" is the one gradient. Buttons, badges and
+   tabs stay amber.
 4. 2026-11-22, F1: keep the conventional layout and gestures. Swipe to reply, long
    press for reactions, back swipe on phones. Don't move things to be different.
 5. 2026-11-22, F6: design every screen with the messy cases (very long names,
