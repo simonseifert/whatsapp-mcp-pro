@@ -658,7 +658,7 @@ class DraftWorker:
         self, chat_jid: str, build: Callable[[sqlite3.Connection], S]
     ) -> tuple[ai_config.BackendCfg, str | None, S, bool]:
         with appdb.db_lock:
-            chat = ai_config.chat_ai(self._appconn, chat_jid)
+            chat = policy.chat_settings(self.settings, self._appconn, chat_jid)
             cfg = ai_config.effective_backend(self._appconn, chat_jid)
             secret = ai_config.backend_secret(self._appconn, self.settings, cfg.id) if cfg else None
         policy.check(chat, cfg)  # raises Refused before any content is read or sent
@@ -673,7 +673,7 @@ class DraftWorker:
     def _unchanged(self, chat_jid: str, prepared: ai_config.BackendCfg) -> tuple[bool, policy.Pin | None]:
         """Same backend as prepared, plus the pinned address validated just now (local-only chats)."""
         with appdb.db_lock:
-            chat = ai_config.chat_ai(self._appconn, chat_jid)
+            chat = policy.chat_settings(self.settings, self._appconn, chat_jid)
             cfg = ai_config.effective_backend(self._appconn, chat_jid)
         pin = policy.check(chat, cfg)
         return cfg == prepared, pin
@@ -681,7 +681,7 @@ class DraftWorker:
     def _prepare(self, job: _Job) -> tuple[ai_config.BackendCfg, str | None, backends.Prompt, bool]:
         """Policy gate and prompt (blocking: DNS and SQLite)."""
         with appdb.db_lock:
-            chat = ai_config.chat_ai(self._appconn, job.chat_jid)
+            chat = policy.chat_settings(self.settings, self._appconn, job.chat_jid)
             cfg = ai_config.effective_backend(self._appconn, job.chat_jid)
             secret = ai_config.backend_secret(self._appconn, self.settings, cfg.id) if cfg else None
             ctx = context.get_context(self._appconn)

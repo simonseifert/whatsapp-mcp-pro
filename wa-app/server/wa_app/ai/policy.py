@@ -2,10 +2,13 @@
 
 import ipaddress
 import socket
-from dataclasses import dataclass
+import sqlite3
+from dataclasses import dataclass, replace
 from urllib.parse import urlparse
 
-from .config import BackendCfg, ChatAi
+from .. import mcp_lib, store
+from ..config import Settings
+from .config import BackendCfg, ChatAi, chat_ai
 
 
 class Refused(Exception):
@@ -75,6 +78,28 @@ def is_local(cfg: BackendCfg) -> bool:
     local, and an https hostname is not local (see `Pin`). Blocking: it may resolve a name.
     """
     return _assess(cfg)[0]
+
+
+def with_aliases(ro: sqlite3.Connection, appconn: sqlite3.Connection, chat: ChatAi) -> ChatAi:
+    """The chat's settings, local only when any form of the chat (LID, phone JID, merged twin) is marked so.
+    The caller holds appdb.db_lock."""
+    if chat.local_only or not mcp_lib.is_local_only_chat(ro, appconn, chat.chat_jid):
+        return chat
+    return replace(chat, local_only=True)
+
+
+def chat_settings(settings: Settings, appconn: sqlite3.Connection, chat_jid: str) -> ChatAi:
+    """What `check` must be given. A message store that cannot be read counts as local only.
+    The caller holds appdb.db_lock."""
+    chat = chat_ai(appconn, chat_jid)
+    try:
+        ro = store.open_ro(settings)
+    except sqlite3.Error:
+        return replace(chat, local_only=True)
+    try:
+        return with_aliases(ro, appconn, chat)
+    finally:
+        ro.close()
 
 
 def check(chat: ChatAi, cfg: BackendCfg | None) -> Pin | None:

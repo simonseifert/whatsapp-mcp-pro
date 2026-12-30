@@ -249,12 +249,20 @@ def is_local_only_chat(messages_conn, app_conn, chat_jid: str) -> bool:
     return check(chat_jid, messages_conn=messages_conn, app_conn=app_conn)
 
 
+def every_chat_form(messages_conn, chat_jid: str) -> set[str]:
+    """Every JID the conversation may be filed under, merged-away ones too. Raises sqlite3.Error when unreadable."""
+    from lib.transcribe import chat_forms_with_shells
+
+    return chat_forms_with_shells(messages_conn, chat_jid)
+
+
 __all__ = [
     "canonical_chat_jid",
     "chat_forms",
     "delete_message",
     "download_media",
     "edit_message",
+    "every_chat_form",
     "is_local_only_chat",
     "archive_chat",
     "get_profile_picture",

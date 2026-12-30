@@ -21,6 +21,7 @@ from . import (
     info,
     lists,
     live,
+    mcp_lib,
     media,
     push,
     quick_replies,
@@ -878,6 +879,11 @@ def routes(
                         if body is not None
                         else ai_config.chat_ai(conn, chat.jid)
                     )
+                    if body is not None and body.get("local_only") is False:
+                        # Turned off here means off for the conversation, also where an older form of it was marked.
+                        for form in mcp_lib.every_chat_form(ro, chat.jid):
+                            conn.execute("UPDATE chat_ai SET local_only=0 WHERE chat_jid=?", (form,))
+                    current = policy.with_aliases(ro, conn, current)
             except ai_config.ConfigError as exc:
                 return ai_failure(exc)
             return JSONResponse({"ai": asdict(current)})

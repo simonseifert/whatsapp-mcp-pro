@@ -2,14 +2,16 @@
 
 import asyncio
 import json
+import sqlite3
 
 import pytest
 from starlette.testclient import TestClient
 
-from tests.conftest import ANA
+from tests.conftest import ANA, IVANA, IVANA_LID_SHELL
 from tests.test_ai_drafts import CLOUD, LOCAL, Fake, _insert, run
 from wa_app import appdb, store
-from wa_app.ai import backends, drafts, policy, translate
+from wa_app.ai import backends, drafts, learning, policy, translate
+from wa_app.ai import config as ai_config
 from wa_app.ai.backends import BackendError
 
 ANSWER = json.dumps({"same": False, "translation": "Are you coming?\nSee you 👋"})
@@ -83,6 +85,37 @@ def test_local_only_never_reaches_a_cloud_ai(settings) -> None:
         assert rig.rows() == []  # nothing is kept
 
     run(settings, scenario, fake=Fake(ANSWER))
+
+
+def test_local_only_counts_under_every_form_of_the_chat(settings, logged_in: TestClient) -> None:
+    _insert(settings, IVANA, "T1", "Dolaziš?")
+
+    async def scenario(rig):
+        rig.setup(chat=IVANA, backend=CLOUD)
+        ai_config.save_chat_ai(rig.appconn, IVANA_LID_SHELL, {"local_only": True})  # marked before the chats merged
+        with pytest.raises(policy.Refused):
+            await rig.worker.translate(IVANA, "T1", "en")
+        with pytest.raises(policy.Refused):
+            learning._gather(settings, rig.appconn, IVANA)
+        assert rig.fake.calls == []
+
+        url = f"/api/chats/{IVANA}/ai"
+        assert logged_in.get(url).json()["ai"]["local_only"] is True  # the switch shows what the gate does
+        assert logged_in.put(url, json={"note": "x"}).json()["ai"]["local_only"] is True
+        assert logged_in.put(url, json={"local_only": False}).json()["ai"]["local_only"] is False
+        assert await rig.worker.translate(IVANA, "T1", "en")
+
+    run(settings, scenario, fake=Fake(ANSWER))
+
+
+def test_an_unreadable_store_counts_as_local_only(settings, monkeypatch) -> None:
+    def broken(_settings):
+        raise sqlite3.OperationalError("no store")
+
+    app = appdb.connect(settings)
+    monkeypatch.setattr(store, "open_ro", broken)
+    assert policy.chat_settings(settings, app, ANA).local_only is True
+    app.close()
 
 
 def test_two_messages_at_once_but_not_the_same_one_twice(settings) -> None:
