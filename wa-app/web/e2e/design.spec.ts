@@ -92,3 +92,23 @@ test('the service worker caches the theme bootstrap too', async ({ page }) => {
   const sw = await (await page.request.get('/sw.js')).text()
   expect(sw).toContain('/theme-init.js')
 })
+
+test('the app icons are bright, so Safari puts no white plate behind them', async ({ page }) => {
+  await page.goto('/')
+  const hrefs = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) => links.map((l) => (l as HTMLLinkElement).href))
+  expect(hrefs).toHaveLength(3)
+  for (const href of [...hrefs, '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']) {
+    const pixel = await page.evaluate(async (src) => {
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 64
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(img, 0, 0, 64, 64)
+      return [...ctx.getImageData(32, 4, 1, 1).data]
+    }, href)
+    expect(pixel[0], href).toBeGreaterThan(220)
+    expect(pixel[3], href).toBe(255)
+  }
+})

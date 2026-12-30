@@ -483,3 +483,8 @@ Choices made while building wa-app M2 (AI drafts), where the plan was silent or 
   against a real remote, and the rollback path end to end (unit tested with fake runners). Those need a person on each OS
   once; the first report from one is worth more than more mocks.
 
+
+## D29 - 2026-12-30 - App icon: same mark, amber tile
+Simon sent a screenshot of the icon in a white frame ("fix the icon pls"). Safari in dark mode adds that frame to icons it
+finds too dark, and ours was a near-black tile. The mark he picked in D18 is unchanged; the colours are swapped (near-black
+on amber) and it is centred. This replaces the dark tile named in D19. My choice, not one he picked from options.

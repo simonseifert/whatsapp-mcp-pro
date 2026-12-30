@@ -10,19 +10,20 @@ still open (DECISIONS.md D18); the name never contains "WhatsApp".
 | File | Use |
 |-|-|
 | `mark.svg` | Transparent, amber. In-app header and splash on dark backgrounds. |
-| `mark-square.svg` | Full-bleed dark tile. Favicon, PWA and home-screen icons, GitHub social preview. |
+| `mark-square.svg` | Near-black mark on a full-bleed amber tile. PWA and home-screen icons, GitHub social preview. |
+| `mark-favicon.svg` | The same with its own rounded corners, for browser tabs. |
 | `mark-round.svg` | Inside a circle, for round avatars (GitHub org, socials). |
-| `mark-night.svg` | Same as square; kept for the brand-kit naming. |
+| `mark-night.svg` | Amber mark on a dark tile. Not for browser icons: Safari puts a white plate behind dark ones. |
 | `mark-ink.svg` | One colour, near-black, for light backgrounds and print. |
 | `mark-paper.svg` | One colour, off-white, on dark photos or print. |
 
-The icon set in `icons/` comes from `mark-square.svg` via the project skill's
-`icons.py`; the build copies it into the web app's `public/`.
+`src/build-masters.py` also makes the icon set in `icons/` and copies it into the web
+app's `public/`. When the icon changes, raise `?v=` in `web/index.html`.
 
 ## Rules
 
 - **Clear space:** the dot's diameter on every side. **Minimum size:** 16 px, as the
-  dark tile (the bare amber mark on a light background is too faint).
+  amber tile (the bare amber mark on a light background is too faint).
 - **Colours:** `primary` #f0a94a and `background` #0b0b0c from `wa-app/DESIGN.md`;
   one-colour versions use `background` or `background-light` #f7f5f1.
 - **Typeface next to the mark:** Geist 600 (OFL).
