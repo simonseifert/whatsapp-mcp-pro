@@ -1643,7 +1643,8 @@ button.opt:focus-visible {
   display: none;
 }
 
-/* On touch a long press opens the menu, so the button is only there for screen readers. */
+/* On touch a long press opens the menu, so the button is only there for screen readers, and shows
+   itself when a keyboard reaches it (an iPad with one, say). */
 .sr-only,
 .menu-hover {
   position: absolute;
@@ -1657,6 +1658,26 @@ button.opt:focus-visible {
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.menu-hover:focus-visible {
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-touch);
+  height: var(--spacing-touch);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--muted);
+  clip-path: none;
+}
+
+.msg.them .menu-hover:focus-visible {
+  left: 100%;
+}
+
+.msg.me .menu-hover:focus-visible {
+  right: 100%;
 }
 
 @media (hover: hover) {
@@ -1683,10 +1704,12 @@ button.opt:focus-visible {
   .msg.me .reply-hover {
     right: 100%;
   }
-  .msg.them .menu-hover {
+  .msg.them .menu-hover,
+  .msg.them .menu-hover:focus-visible {
     left: calc(100% + var(--spacing-touch));
   }
-  .msg.me .menu-hover {
+  .msg.me .menu-hover,
+  .msg.me .menu-hover:focus-visible {
     right: calc(100% + var(--spacing-touch));
   }
   .msg:hover .reply-hover,

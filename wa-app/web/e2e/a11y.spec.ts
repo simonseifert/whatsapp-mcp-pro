@@ -2,10 +2,14 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { signIn } from './helpers.js'
 
+/** Waits for running animations and transitions to end. */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
+}
+
 /** WCAG 2.2 A and AA, as far as a machine can check them. Reported short: rule, how many, and the first element. */
 async function problems(page: Page): Promise<string[]> {
-  // Colours read halfway through a fade are not the real ones.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
+  await settled(page) // colours read halfway through a fade are not the real ones
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     // A poll's visible count is a bare "3"; its name says "3 votes" on purpose.
@@ -74,4 +78,27 @@ test('the message menu works from the keyboard and gives the focus back', async 
   await expect(menu).toHaveCount(0)
   await expect(options).toBeFocused()
   await expect(page.locator('[data-message-id="E02"] > .sr-only')).toHaveText('You')
+})
+
+test.describe('touch screen with a keyboard', () => {
+  test.use({ isMobile: true, hasTouch: true })
+  test('the message options are hidden until the keyboard reaches them', async ({ page }) => {
+    await signIn(page)
+    await page.locator('.row .name', { hasText: 'Ekipa za vikend' }).click()
+    await expect(page.locator('.msg').last()).toBeVisible()
+    await settled(page) // the chat slides in
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true)
+    for (const id of ['E02', 'E03']) {
+      const options = page.locator(`[data-message-id="${id}"]`).getByRole('button', { name: 'Message options' })
+      await page.getByRole('textbox', { name: 'Message' }).focus()
+      await page.keyboard.press('Shift+Tab') // a real key: only then does focus count as the keyboard's
+      expect((await options.boundingBox())?.width).toBe(1)
+      await options.focus()
+      const box = (await options.boundingBox())!
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(375)
+      expect(await options.evaluate((e) => getComputedStyle(e).clipPath)).toBe('none')
+    }
+  })
 })
