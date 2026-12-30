@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './tokens.css';
+@import './looks.css';
 @import '@fontsource-variable/geist';
 
 /* Semantic aliases over the exported DESIGN.md tokens. Dark is the default. */
@@ -18,9 +19,6 @@
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --draft: var(--color-draft-surface);
   --them: var(--color-bubble-them);
-  --me: var(--color-bubble-me);
-  --me-text: var(--color-on-bubble-me);
-  --me-meta: var(--color-meta-on-bubble-me);
 }
 
 @media (prefers-color-scheme: light) {
@@ -38,9 +36,6 @@
     --danger-ink: var(--color-danger-light);
     --draft: var(--color-draft-surface-light);
     --them: var(--color-bubble-them-light);
-    --me: var(--color-bubble-me-light);
-    --me-text: var(--color-on-bubble-me-light);
-    --me-meta: var(--color-meta-on-bubble-me-light);
   }
 }
 
@@ -58,9 +53,6 @@
   --danger-ink: var(--color-danger-light);
   --draft: var(--color-draft-surface-light);
   --them: var(--color-bubble-them-light);
-  --me: var(--color-bubble-me-light);
-  --me-text: var(--color-on-bubble-me-light);
-  --me-meta: var(--color-meta-on-bubble-me-light);
 }
 
 html {
@@ -671,6 +663,64 @@ input {
   outline-offset: -2px;
 }
 
+/* Looks: a small sample of each choice above its name. */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.looks label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body-sm);
+  cursor: pointer;
+}
+
+.looks input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.look-sample {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 64px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.look-bubble {
+  padding: 5px 12px;
+  border-radius: var(--radius-bubble);
+  background: var(--me);
+  color: var(--me-text);
+  font-size: var(--text-body-sm);
+  font-weight: 400;
+}
+
+.looks label:has(input:checked) {
+  font-weight: var(--font-weight-title);
+}
+
+.looks label:has(input:checked) .look-sample {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.looks label:has(input:focus-visible) .look-sample {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .settings-actions {
   display: flex;
   flex-direction: column;
@@ -1009,41 +1059,25 @@ input {
   display: none;
 }
 
-/* Tail on the last bubble of a run: two masks drawn with the page background. */
-.tail .bubble::before,
-.tail .bubble::after {
+/* Tail on the last bubble of a run: one shape cut to size, so whatever is behind the bubble stays visible. */
+.tail .bubble::before {
   content: '';
   position: absolute;
   bottom: 0;
+  width: 20px;
   height: 19px;
 }
 
 .them.tail .bubble::before {
   left: -7px;
-  width: 20px;
   background: var(--them);
-  border-bottom-right-radius: 16px 14px;
-}
-
-.them.tail .bubble::after {
-  left: -26px;
-  width: 26px;
-  background: var(--bg);
-  border-bottom-right-radius: 10px;
+  clip-path: path('M20 0H7V9A10 10 0 0 1 0 18.54V19H4A16 14 0 0 0 20 5Z');
 }
 
 .me.tail .bubble::before {
   right: -7px;
-  width: 20px;
   background: var(--me);
-  border-bottom-left-radius: 16px 14px;
-}
-
-.me.tail .bubble::after {
-  right: -26px;
-  width: 26px;
-  background: var(--bg);
-  border-bottom-left-radius: 10px;
+  clip-path: path('M0 0H13V9A10 10 0 0 0 20 18.54V19H16A16 14 0 0 1 0 5Z');
 }
 
 .react {
@@ -1125,7 +1159,7 @@ input {
 }
 
 .me .quote span {
-  color: var(--me-meta);
+  color: color-mix(in srgb, var(--me-meta) 50%, var(--me-text)); /* the plain one is too faint on the tint */
 }
 
 .del {

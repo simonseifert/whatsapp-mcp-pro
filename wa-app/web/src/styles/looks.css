@@ -1,0 +1,131 @@
+/* The two looks picked in Settings (looks.ts): the colour of my messages (data-me) and the chat background (data-back).
+   Both sit on <html>; the samples in Settings carry the same attributes. No attribute means the default: blue, waves. */
+
+:root,
+[data-me='blue'] {
+  --me-dark: var(--color-bubble-me);
+  --me-text-dark: var(--color-on-bubble-me);
+  --me-meta-dark: var(--color-meta-on-bubble-me);
+  --me-accent-dark: #9ccaf2;
+  --me-ink-dark: #0d1f2e;
+  --me-light: var(--color-bubble-me-light);
+  --me-text-light: var(--color-on-bubble-me-light);
+  --me-meta-light: var(--color-meta-on-bubble-me-light);
+  --me-accent-light: #1f567f;
+  --me-ink-light: #ffffff;
+}
+
+[data-me='grey'] {
+  --me-dark: #34343a;
+  --me-text-dark: #f5f5f6;
+  --me-meta-dark: #b9b9c0;
+  --me-accent-dark: #f0a94a;
+  --me-ink-dark: #1a1100;
+  --me-light: #d6d2ca;
+  --me-text-light: #151413;
+  --me-meta-light: #4c4a45;
+  --me-accent-light: #7a4500;
+  --me-ink-light: #ffffff;
+}
+
+[data-me='amber'] {
+  --me-dark: #f0a94a;
+  --me-text-dark: #1a1100;
+  --me-meta-dark: #543a10;
+  --me-accent-dark: #1a1100;
+  --me-ink-dark: #f0a94a;
+  --me-light: #f2b45c;
+  --me-text-light: #1a1100;
+  --me-meta-light: #543a10;
+  --me-accent-light: #1a1100;
+  --me-ink-light: #f2b45c;
+}
+
+[data-me='brown'] {
+  --me-dark: #3a2b14;
+  --me-text-dark: #fbefdc;
+  --me-meta-dark: #d2bd9b;
+  --me-accent-dark: #f0a94a;
+  --me-ink-dark: #1a1100;
+  --me-light: #f3dfb8;
+  --me-text-light: #2b1d06;
+  --me-meta-light: #6a5426;
+  --me-accent-light: #935400;
+  --me-ink-light: #ffffff;
+}
+
+:root,
+[data-me] {
+  --me: var(--me-dark);
+  --me-text: var(--me-text-dark);
+  --me-meta: var(--me-meta-dark);
+  --me-accent: var(--me-accent-dark);
+  --me-ink: var(--me-ink-dark);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']),
+  :root:not([data-theme='dark']) [data-me] {
+    --me: var(--me-light);
+    --me-text: var(--me-text-light);
+    --me-meta: var(--me-meta-light);
+    --me-accent: var(--me-accent-light);
+    --me-ink: var(--me-ink-light);
+  }
+}
+
+:root[data-theme='light'],
+:root[data-theme='light'] [data-me] {
+  --me: var(--me-light);
+  --me-text: var(--me-text-light);
+  --me-meta: var(--me-meta-light);
+  --me-accent: var(--me-accent-light);
+  --me-ink: var(--me-ink-light);
+}
+
+/* Inside my own bubble everything follows the bubble's colour, not the page's. A deleted message has no fill. */
+.me .bubble:not(.deleted) {
+  --fg: var(--me-text);
+  --muted: var(--me-meta);
+  --accent: var(--me-accent);
+  --accent-text: var(--me-accent);
+  --accent-ink: var(--me-ink);
+  --surface: color-mix(in srgb, var(--me-text) 8%, var(--me));
+  --surface2: color-mix(in srgb, var(--me-text) 8%, var(--me));
+  --hair: color-mix(in srgb, var(--me-text) 18%, transparent);
+}
+
+/* No fill, so the time and ticks sit on the page. */
+.me .bubble.deleted :is(.meta, .ticks.read) {
+  color: var(--muted);
+}
+
+/* It belongs to the scroller itself, so it stays still while the messages move. */
+.msgs,
+[data-back='waves'].look-sample {
+  background-image: url('./waves.svg');
+}
+
+[data-back='dots'] .msgs,
+[data-back='dots'].look-sample {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 14%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
+[data-back='glow'] .msgs,
+[data-back='glow'].look-sample {
+  background-image:
+    radial-gradient(90% 55% at 100% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent),
+    radial-gradient(90% 50% at 0% 100%, color-mix(in srgb, #5b8fc7 14%, transparent), transparent);
+}
+
+[data-back='plain'] .msgs {
+  background-image: none;
+}
+
+/* Lines without a bubble get the page colour behind them, so no pattern runs through the words. */
+.msgs :is(.day, .sysmsg, .empty-state) {
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg);
+}

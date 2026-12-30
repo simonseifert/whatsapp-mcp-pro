@@ -17,6 +17,7 @@ import { QuickRepliesSection } from '../components/QuickRepliesSection'
 import { UpdateRow } from '../components/UpdateRow'
 import { Lists } from './Lists'
 import { disablePush, enablePush, pushState, pushSupport } from '../push'
+import { LOOKS, readLook, saveLook, type LookKind } from '../looks'
 import { readTheme, saveTheme, THEMES, type ThemePref } from '../theme'
 
 const KIND_LABEL: Record<BackendCfg['kind'], string> = {
@@ -459,6 +460,37 @@ function NotificationsSection({ pushOn }: { pushOn: boolean | null }) {
   )
 }
 
+function LookPicker({ kind }: { kind: LookKind }) {
+  const [value, setValue] = useState(() => readLook(kind))
+  const { label, options } = LOOKS[kind]
+  function choose(next: string) {
+    setValue(next)
+    saveLook(kind, next)
+  }
+  return (
+    <fieldset className="settings-group">
+      <legend>{label}</legend>
+      <div className="looks">
+        {options.map((o) => (
+          <label key={o.value}>
+            <input type="radio" name={`look-${kind}`} value={o.value} checked={value === o.value} onChange={() => choose(o.value)} />
+            {kind === 'me' ? (
+              <span className="look-sample" aria-hidden="true">
+                <span className="look-bubble" data-me={o.value}>
+                  Hey
+                </span>
+              </span>
+            ) : (
+              <span className="look-sample" data-back={o.value} aria-hidden="true" />
+            )}
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 export function Settings({ onLogout }: { onLogout: (everywhere: boolean) => void }) {
   const [theme, setTheme] = useState<ThemePref>(readTheme)
   const [version, setVersion] = useState<string | null>(null)
@@ -508,6 +540,8 @@ export function Settings({ onLogout }: { onLogout: (everywhere: boolean) => void
             ))}
           </div>
         </fieldset>
+        <LookPicker kind="me" />
+        <LookPicker kind="back" />
         <div className="settings-group">
           <div className="settings-label">Session</div>
           <div className="settings-actions">
