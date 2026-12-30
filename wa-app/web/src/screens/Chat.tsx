@@ -77,6 +77,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   const stickToEnd = useRef(false)
   const [riseKey, setRiseKey] = useState<string | null>(null)
   const [unseen, setUnseen] = useState(false)
+  const [heard, setHeard] = useState('') // the newest arrival, for screen readers
   const [bottom, setBottom] = useState(true)
 
   // Only a message that is now the newest of the chat moves the view: it rises in when the reader is at the bottom,
@@ -85,6 +86,7 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   const trimRef = useRef(() => {})
   const onArrival = useCallback((message: MessageView, newest: boolean) => {
     if (!newest) return
+    if (!message.from_me) setHeard(`${message.sender_name ?? 'New message'}: ${message.text ?? message.media?.type ?? 'new message'}`)
     if (atBottom.current) {
       stickToEnd.current = true
       trimRef.current()
@@ -403,6 +405,9 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
           </button>
         )}
       </header>
+      <p className="sr-only" role="status">
+        {heard}
+      </p>
       {searching && (
         <ChatSearchBar
           chat={chatJid}

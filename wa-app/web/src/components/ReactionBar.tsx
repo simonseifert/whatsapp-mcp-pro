@@ -11,6 +11,7 @@ export function ReactionBar({ reactions }: { reactions: ReactionView[] }) {
         <span
           key={r.emoji}
           className={r.mine ? 'rx mine' : 'rx'}
+          role="img"
           aria-label={`${r.count} ${r.emoji}${r.mine ? ', including you' : ''}`}
         >
           <span aria-hidden="true">{r.emoji}</span>

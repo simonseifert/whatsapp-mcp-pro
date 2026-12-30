@@ -121,6 +121,7 @@ test('a new message leaves the bubbles already on screen alone', async ({ page }
   })()`)
   bridge.insert(MARTA, 'LIVE8', 'Samo jedna nova')
   await expect(page.locator('.msg').last()).toContainText('Samo jedna nova', { timeout: 3000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Samo jedna nova' })).toHaveCount(1) // said aloud too
   expect(await page.evaluate<number>('window.__touched')).toBeLessThanOrEqual(3) // at most the one before it (its tail)
   const gap = await page.evaluate<number>("(() => { const e = document.querySelector('.msgs'); return e.scrollHeight - e.scrollTop - e.clientHeight })()")
   expect(gap).toBeLessThanOrEqual(2)

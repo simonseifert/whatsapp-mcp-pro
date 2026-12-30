@@ -41,6 +41,11 @@ export function MessageMenu({
   const [opened] = useState(() => Date.now()) // the menu's own moment: fixed while it is open
   const now = clock ?? opened
   const first = useRef<HTMLDivElement>(null)
+  // Focus goes back to whatever opened the menu, or a keyboard user would start again at the top of the page.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return () => opener?.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     first.current?.querySelector<HTMLElement>('button')?.focus()
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
