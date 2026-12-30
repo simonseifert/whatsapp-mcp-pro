@@ -39,7 +39,8 @@ def is_reaction(content: str = "content", media_type: str = "media_type") -> str
 
 def shown(alias: str = "") -> str:
     content, media_type = f"{alias}content", f"{alias}media_type"
-    return f"({content} IS NULL OR ({content} NOT LIKE '[Poll Vote:%' AND NOT {is_reaction(content, media_type)}))"
+    vote = f"(COALESCE({media_type}, '') = '' AND {content} LIKE '[Poll Vote:%')"
+    return f"({content} IS NULL OR NOT ({vote} OR {is_reaction(content, media_type)}))"
 
 
 SHOWN = shown()

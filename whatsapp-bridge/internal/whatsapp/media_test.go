@@ -364,6 +364,10 @@ func TestTypedMarkersAreNotMarkers(t *testing.T) {
 		for name, msg := range map[string]*waE2E.Message{
 			"text":    {Conversation: proto.String(typed)},
 			"caption": {ImageMessage: &waE2E.ImageMessage{Caption: proto.String(typed)}},
+			"beside a reaction": {
+				Conversation:    proto.String(typed),
+				ReactionMessage: &waE2E.ReactionMessage{Text: proto.String("👍")},
+			},
 		} {
 			if got := ExtractTextContent(msg); got != "\u200b"+typed {
 				t.Errorf("%s %q stored as %q", name, typed, got)

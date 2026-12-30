@@ -228,7 +228,10 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 	// state, not just the protobuf), so without this it silently has no content and no media and
 	// gets dropped a few lines down, with nothing in the store or the logs to show it happened.
 	if msg.Message.GetPollUpdateMessage() != nil && !idReused {
-		content = c.resolvePollVoteContent(messageStore, msg)
+		// The vote is recorded either way, but words sent along with it stay.
+		if vote := c.resolvePollVoteContent(messageStore, msg); content == "" {
+			content = vote
+		}
 	}
 
 	// Extract media info

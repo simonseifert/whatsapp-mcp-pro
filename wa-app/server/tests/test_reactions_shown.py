@@ -154,9 +154,10 @@ def test_a_typed_look_alike_is_a_message(settings: Settings, conns: Conns, typed
     assert app.execute("SELECT 1 FROM msg_fts WHERE message_id='TYPED'").fetchone()
 
 
-def test_a_photo_captioned_like_a_reaction_is_a_message(settings: Settings, conns: Conns) -> None:
+@pytest.mark.parametrize("caption", ["[Reaction: 👍]", "[Poll Vote: Friday]"])
+def test_a_photo_captioned_like_a_marker_is_a_message(settings: Settings, conns: Conns, caption: str) -> None:
     with bridge(settings) as db:
-        add(db, fx.ANA, "PHOTO", "[Reaction: 👍]")
+        add(db, fx.ANA, "PHOTO", caption)
         db.execute("UPDATE messages SET media_type='image' WHERE id='PHOTO'")
         db.commit()
     assert store.list_messages(conns[0], fx.ANA)[-1].id == "PHOTO"
