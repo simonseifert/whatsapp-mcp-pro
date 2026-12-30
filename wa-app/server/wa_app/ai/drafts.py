@@ -24,11 +24,11 @@ import traceback
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, TypeVar
 
 from .. import appdb, live, store
 from ..config import Settings
-from . import backends, context, learning, policy, summary
+from . import backends, context, learning, policy, summary, translate
 from . import config as ai_config
 from . import prompt as prompts
 
@@ -198,8 +198,11 @@ def _triggers_draft(message: store.MessageView) -> bool:
     return bool((message.text or "").strip())
 
 
+S = TypeVar("S", summary.Source, translate.Source)
+
+
 class Busy(Exception):
-    """A summary of this chat is already being made."""
+    """This summary or translation is already being made."""
 
 
 class _SwitchedOff(Exception):
@@ -245,7 +248,7 @@ class DraftWorker:
         self._visible = visible
         self._debounce = debounce
         self._nightly_sleep = nightly_sleep
-        self._summing: set[str] = set()
+        self._tapped: set[str] = set()
         self._distills: dict[str, asyncio.Task[None]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._inbox: asyncio.Queue[_Candidate] | None = None
@@ -615,14 +618,28 @@ class DraftWorker:
         raise backends.BackendError("AI settings changed, try again")
 
     async def summarize(self, chat_jid: str, count: int) -> tuple[list[summary.Point], summary.Source]:
-        """Catch me up: the points of the chat's latest `count` messages. Runs on a tap only and keeps nothing; the
-        same policy gate and slots as drafts. Raises Busy, NothingToSummarize, policy.Refused or BackendError."""
-        if chat_jid in self._summing:
+        """Catch me up: the points of the chat's latest `count` messages. Raises NothingToSummarize, or as _on_tap."""
+        raw, source = await self._on_tap(
+            chat_jid, chat_jid, lambda ro: summary.build(ro, self._appconn, chat_jid, count)
+        )
+        return summary.parse(raw, source.ids), source
+
+    async def translate(self, chat_jid: str, message_id: str, to: str) -> str | None:
+        """One message in the language `to`; None when it already is. Raises CannotTranslate, or as _on_tap."""
+        raw, _ = await self._on_tap(
+            chat_jid, f"{chat_jid}/{message_id}", lambda ro: translate.build(ro, chat_jid, message_id, to)
+        )
+        return translate.parse(raw)
+
+    async def _on_tap(self, chat_jid: str, key: str, build: Callable[[sqlite3.Connection], S]) -> tuple[str, S]:
+        """Ask the chat's AI something the user tapped for, and keep nothing: the same policy gate and slots as drafts.
+        One at a time per `key`. Raises Busy, policy.Refused or BackendError."""
+        if key in self._tapped:
             raise Busy
-        self._summing.add(chat_jid)
+        self._tapped.add(key)
         try:
             for _ in range(3):
-                cfg, secret, source, local = await asyncio.to_thread(self._prepare_summary, chat_jid, count)
+                cfg, secret, source, local = await asyncio.to_thread(self._prepare_tap, chat_jid, build)
                 async with self._local if local else self._cloud:
                     same, pin = await asyncio.to_thread(self._unchanged, chat_jid, cfg)  # raises Refused when refused
                     if not same:
@@ -630,14 +647,14 @@ class DraftWorker:
                     raw = await self._complete(
                         cfg, secret, source.prompt, self.settings, **({"pin": pin} if pin else {})
                     )
-                return summary.parse(raw, source.ids), source
+                return raw, source
             raise backends.BackendError("AI settings changed, try again")
         finally:
-            self._summing.discard(chat_jid)
+            self._tapped.discard(key)
 
-    def _prepare_summary(
-        self, chat_jid: str, count: int
-    ) -> tuple[ai_config.BackendCfg, str | None, summary.Source, bool]:
+    def _prepare_tap(
+        self, chat_jid: str, build: Callable[[sqlite3.Connection], S]
+    ) -> tuple[ai_config.BackendCfg, str | None, S, bool]:
         with appdb.db_lock:
             chat = ai_config.chat_ai(self._appconn, chat_jid)
             cfg = ai_config.effective_backend(self._appconn, chat_jid)
@@ -646,7 +663,7 @@ class DraftWorker:
         assert cfg is not None
         ro = store.open_ro(self.settings)
         try:
-            source = summary.build(ro, self._appconn, chat_jid, count)
+            source = build(ro)
         finally:
             ro.close()
         return cfg, secret, source, policy.is_local(cfg)

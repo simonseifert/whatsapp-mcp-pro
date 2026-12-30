@@ -10,6 +10,7 @@ import { Poll } from './Poll'
 import { ReactionBar } from './ReactionBar'
 import { RichText } from './RichText'
 import { Ticks } from './Ticks'
+import { Translation } from './Translation'
 
 /** An outgoing text this device is still sending, or could not send. */
 function UploadRow({ upload, state }: { upload: NonNullable<Delivery['upload']>; state: Delivery['state'] }) {
@@ -57,6 +58,8 @@ type Props = {
   /** Briefly highlighted: the message a search result or jump brought into view. */
   flash?: boolean
   delivery?: Delivery
+  /** The user asked for this message in another language. */
+  translate?: boolean
   onRetry?: () => void
   onDismiss?: () => void
   /** Swipe right or the hover button. Absent where a reply is not possible. */
@@ -124,6 +127,7 @@ export function Bubble({
   rise = false,
   flash = false,
   delivery,
+  translate = false,
   onRetry,
   onDismiss,
   onReply,
@@ -133,7 +137,7 @@ export function Bubble({
   const side = m.from_me ? 'me' : 'them'
   const gestures = useGestures(onReply, onMenu)
   const hasMedia = m.media !== null
-  const inline = !hasMedia && !m.deleted && !!m.text
+  const inline = !hasMedia && !m.deleted && !!m.text && !translate
   const classes = ['bubble', m.deleted ? 'deleted' : '', hasMedia ? 'media' : '', inline ? 'inl' : ''].filter(Boolean).join(' ')
   const metaContent = (
     <>
@@ -198,6 +202,7 @@ export function Bubble({
               <ContactCard key={i} card={card} />
             ))}
             {m.text && <RichText text={m.text} />}
+            {m.text && translate && <Translation chat={m.chat_jid} id={m.id} text={m.text} />}
             {inline && (
               <span className="mspace" aria-hidden="true">
                 {metaContent}

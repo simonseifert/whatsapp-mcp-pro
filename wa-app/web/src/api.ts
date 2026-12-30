@@ -446,6 +446,12 @@ export function summarizeChat(jid: string, count: number): Promise<ChatSummaryRe
   return apiFetch<ChatSummaryResponse>(`${chatPath(jid)}/summary`, { method: 'POST', body: JSON.stringify({ count }) })
 }
 
+/** One message in the language `to`; null when it already is. */
+export async function translateMessage(jid: string, id: string, to: string): Promise<string | null> {
+  const path = `${chatPath(jid)}/messages/${encodeURIComponent(id)}/translate`
+  return (await apiFetch<{ text: string | null }>(path, { method: 'POST', body: JSON.stringify({ to }) })).text
+}
+
 /** What the chat menu can change. `mute` is how long ("8h", "1w", "forever") or false to unmute. */
 export type ChatStatePatch = { pin?: boolean; mute?: '8h' | '1w' | 'forever' | false; archive?: boolean; unread?: boolean }
 export type ChatStateResult = { ok: true; chat: ChatSummary } | { ok: false; error: string }

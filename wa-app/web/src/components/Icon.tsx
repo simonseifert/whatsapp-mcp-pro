@@ -117,6 +117,12 @@ const PATHS: Record<string, ReactNode> = {
   phone: (
     <path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 005.5 5.5L16 13l4 1.5v3a2 2 0 01-2 2C10.8 19.5 4.5 13.2 4.5 6a2 2 0 012-2z" />
   ),
+  translate: (
+    <>
+      <path d="M4 6h9M8.5 4v2M11 6c-.8 3.6-3.2 6.2-6.5 7.5M6.5 8.5c1 2.2 2.8 4 5 5" />
+      <path d="M12 20l4-9.5L20 20M13.4 17h5.2" />
+    </>
+  ),
   up: <path d="M5 15l7-7 7 7" />,
   down: <path d="M5 9l7 7 7-7" />,
   list: (

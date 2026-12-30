@@ -213,6 +213,10 @@ Your next own message in the chat, within 15 minutes of the draft, is compared w
 
 Chat menu → **Catch me up** sums up the unread messages, the last 50 or the last 200 in up to 8 points; tap one to see its message. It runs only when you tap it, also in chats without drafts, and uses the chat's AI: a "Local only" chat never goes to a cloud one. The summary is not stored and nothing is sent to the chat. Voice notes count only if you have opened their text.
 
+### Translate a message
+
+Long press a message (or its ⋮ button on a computer) → **Translate**. The translation appears under the text; pick another language there and it is remembered on that device. Like the summary it runs only when you tap it, uses the chat's AI, keeps a "Local only" chat away from cloud ones, and is not stored or sent.
+
 ## History and draft context
 
 Drafts are only as good as the messages wa-app has stored. **Settings → History** shows what it has:

@@ -54,7 +54,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog', { name: 'Message actions' })).toBeVisible()
     await check('message menu')
-    await page.keyboard.press('Escape')
+    await page.route('**/translate', (route) => route.fulfill({ json: { text: 'Who is driving on Saturday?' } }))
+    await page.getByRole('button', { name: 'Translate', exact: true }).click()
+    await expect(page.getByText('Who is driving on Saturday?')).toBeVisible()
+    await check('translation')
     await page.getByRole('link', { name: 'Back to chats' }).click()
 
     for (const tab of await page.getByRole('navigation').getByRole('link').all()) {
