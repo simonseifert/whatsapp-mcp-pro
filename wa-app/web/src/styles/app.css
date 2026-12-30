@@ -959,6 +959,11 @@ input {
   margin: -6px 8px 0;
 }
 
+/* Under the bubble, not under the avatar beside it (28 px and its 6 px gap). */
+.msg.gav .react {
+  margin-left: calc(28px + 6px + 8px);
+}
+
 .rx {
   display: flex;
   align-items: center;
@@ -1007,19 +1012,20 @@ input {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
+/* Mixed towards the text colour: on the tint the plain ones fall under 4.5:1 in the light theme. */
 .quote b {
   display: block;
-  color: var(--accent-text);
+  color: color-mix(in srgb, var(--accent-text) 85%, var(--fg));
   font-size: var(--text-body-sm);
   font-weight: var(--font-weight-title);
 }
 
 .me .quote b {
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent-text) 70%, var(--me-text));
 }
 
 .quote span {
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 85%, var(--fg));
 }
 
 .me .quote span {
@@ -1097,6 +1103,14 @@ input {
   font-size: var(--text-meta);
   font-weight: var(--font-weight-meta);
   cursor: pointer;
+}
+
+.mretry {
+  color: var(--fg);
+}
+
+.me .mretry {
+  color: var(--me-text);
 }
 
 .mretry:disabled,
@@ -1629,8 +1643,46 @@ button.opt:focus-visible {
   display: none;
 }
 
+/* On touch a long press opens the menu, so the button is only there for screen readers, and shows
+   itself when a keyboard reaches it (an iPad with one, say). */
+.sr-only,
+.menu-hover {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.menu-hover:focus-visible {
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-touch);
+  height: var(--spacing-touch);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--muted);
+  clip-path: none;
+}
+
+.msg.them .menu-hover:focus-visible {
+  left: 100%;
+}
+
+.msg.me .menu-hover:focus-visible {
+  right: 100%;
+}
+
 @media (hover: hover) {
-  .reply-hover {
+  .reply-hover,
+  .menu-hover {
     position: absolute;
     top: 0;
     display: grid;
@@ -1643,6 +1695,7 @@ button.opt:focus-visible {
     color: var(--muted);
     opacity: 0;
     cursor: pointer;
+    clip-path: none;
     transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
   }
   .msg.them .reply-hover {
@@ -1651,8 +1704,17 @@ button.opt:focus-visible {
   .msg.me .reply-hover {
     right: 100%;
   }
+  .msg.them .menu-hover,
+  .msg.them .menu-hover:focus-visible {
+    left: calc(100% + var(--spacing-touch));
+  }
+  .msg.me .menu-hover,
+  .msg.me .menu-hover:focus-visible {
+    right: calc(100% + var(--spacing-touch));
+  }
   .msg:hover .reply-hover,
-  .reply-hover:focus-visible {
+  .msg:hover .menu-hover,
+  .menu-hover:focus-visible {
     opacity: 1;
   }
 }

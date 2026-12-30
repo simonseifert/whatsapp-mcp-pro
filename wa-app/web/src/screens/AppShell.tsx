@@ -47,7 +47,7 @@ export function AppShell({ onLogout }: { onLogout: (everywhere: boolean) => void
   }, [])
   useEffect(() => () => setOpenChat(null), []) // unmount only: switching A to B reports B, never a null in between
   return (
-    <div className={jid ? 'shell has-chat' : 'shell'}>
+    <main className={jid ? 'shell has-chat' : 'shell'}>
       <section className="pane-list" aria-label="Navigation">
         <UpdateRow banner />
         <Routes>
@@ -65,6 +65,6 @@ export function AppShell({ onLogout }: { onLogout: (everywhere: boolean) => void
       <section className="pane-detail" aria-label="Chat">
         {shown ? <Chat key={shown} jid={shown} active={jid !== undefined} /> : <p className="select-chat">Select a chat</p>}
       </section>
-    </div>
+    </main>
   )
 }

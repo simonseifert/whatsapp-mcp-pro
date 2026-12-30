@@ -160,6 +160,10 @@ export function Bubble({
       data-message-id={m.id}
       {...gestures.handlers}
     >
+      {/* Side and colour say who wrote it; a screen reader needs the word. */}
+      {!(showSender && m.sender_name) && (m.from_me || m.sender_name) && (
+        <span className="sr-only">{m.from_me ? 'You' : m.sender_name}</span>
+      )}
       <div className={groupAvatar ? 'brow' : undefined}>
       {avatar}
       <div className={classes} style={gestures.offset ? { transform: `translateX(${gestures.offset}px)` } : undefined}>
@@ -205,8 +209,14 @@ export function Bubble({
       </div>
       </div>
       {onReply && (
-        <button className="reply-hover" type="button" aria-label="Reply" onClick={onReply}>
+        // Not a tab stop of its own: the options beside it start with Reply, and one stop per message is enough.
+        <button className="reply-hover" type="button" aria-label="Reply" tabIndex={-1} onClick={onReply}>
           <Icon name="reply" size={18} />
+        </button>
+      )}
+      {onMenu && (
+        <button className="menu-hover" type="button" aria-label="Message options" aria-haspopup="dialog" onClick={onMenu}>
+          <Icon name="more" size={18} />
         </button>
       )}
       {delivery?.state === 'failed' && (
