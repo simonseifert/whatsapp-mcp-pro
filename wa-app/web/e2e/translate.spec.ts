@@ -11,6 +11,8 @@ test('translate the text of a voice message', async ({ page }) => {
   await voice.getByRole('button', { name: 'Translate', exact: true }).click()
   await expect(voice.getByText('See you on Saturday around nine')).toBeVisible()
   await expect(voice.getByText('Vidimo se u subotu')).toBeVisible()
+  const left = (el: Element) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
+  expect(await voice.locator('.translation .txt').evaluate(left)).toBeCloseTo(await voice.locator('.vtext').evaluate(left), 0)
   await page.screenshot({ path: test.info().outputPath('voice-translated.png') })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await voice.getByRole('button', { name: 'Hide text' }).click()
