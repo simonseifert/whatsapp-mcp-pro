@@ -18,7 +18,7 @@ from . import appdb, auth, history, info, lists, live, media, push, quick_replie
 from .ai import backends as ai_llm
 from .ai import config as ai_config
 from .ai import context as ai_context_store
-from .ai import drafts, learning, policy
+from .ai import drafts, learning, policy, summary
 from .config import Settings
 from .tokens import token_hash
 
@@ -881,6 +881,42 @@ def routes(
             return _error(503, "Message store unavailable")
         return JSONResponse({"draft": asdict(view)}, status_code=202)
 
+    async def chat_summary(request: Request) -> Response:
+        """Catch me up. A POST: it sends the chat's messages to the AI, so it needs the Origin check and a tap."""
+        if worker is None:
+            return _error(503, "Summaries unavailable")
+        body = await body_of(request)
+        count = body.get("count") if isinstance(body, dict) else None
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or not summary.MIN_MESSAGES <= count <= summary.MAX_MESSAGES
+        ):
+            return _error(422, f"'count' must be {summary.MIN_MESSAGES} to {summary.MAX_MESSAGES}")
+
+        def canonical(ro: sqlite3.Connection) -> Response | str:
+            chat = store.get_chat(ro, conn, request.path_params["jid"])
+            return chat.jid if chat else _error(404, "Chat not found")
+
+        try:
+            jid = await run_in_threadpool(with_store, canonical)
+            if isinstance(jid, Response):
+                return jid
+            points, source = await worker.summarize(jid, count)
+        except drafts.Busy:
+            return _error(409, "Already working on it")
+        except summary.NothingToSummarize as exc:
+            return _error(422, str(exc))
+        except policy.Refused as exc:
+            return _error(409, exc.reason)
+        except ai_llm.BackendError as exc:
+            return _error(502, str(exc))
+        except sqlite3.Error:
+            return _error(503, "Message store unavailable")
+        return JSONResponse(
+            {"points": [asdict(p) for p in points], "messages": len(source.ids), "since_iso": source.since_iso}
+        )
+
     async def draft_dismiss(request: Request) -> Response:
         try:
             draft_id = int(request.path_params["id"])
@@ -917,6 +953,7 @@ def routes(
     return [
         Route("/api/drafts/{id}/feedback", draft_feedback, methods=["POST"]),
         Route("/api/drafts/{id}", draft_dismiss, methods=["DELETE"]),
+        Route("/api/chats/{jid}/summary", chat_summary, methods=["POST"]),
         Route("/api/chats/{jid}/draft", chat_draft, methods=["GET", "POST"]),
         Route("/api/media/{chat}/{id}/thumb", media_thumb, methods=["GET"]),
         Route("/api/media/{chat}/{id}/retry", media_retry, methods=["POST"]),

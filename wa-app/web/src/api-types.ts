@@ -197,3 +197,6 @@ export type LiveEvent =
   | { name: 'chat'; data: { chat: ChatSummary } }
   | { name: 'draft'; data: { chat_jid: string; draft: DraftView | null } }
   | { name: 'resync'; data: Record<string, never> }
+
+export type SummaryPoint = { text: string; message_id: string | null; for_me: boolean }
+export type ChatSummaryResponse = { points: SummaryPoint[]; messages: number; since_iso: string }

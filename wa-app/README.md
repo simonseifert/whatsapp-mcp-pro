@@ -209,6 +209,10 @@ You can also tap Draft in a chat to ask for one.
 
 Your next own message in the chat, within 15 minutes of the draft, is compared with the closest alternative: **used** (about identical), **edited** (close) or **ignored** (different, which teaches nothing). Edited outcomes become examples for later drafts, next to your last 30 replies in the chat. After every 10 new used or edited outcomes, and nightly at 03:30 for chats with new ones, the model distils the chat's rules from them.
 
+### Catch me up
+
+Chat menu → **Catch me up** sums up the unread messages, the last 50 or the last 200 in up to 8 points; tap one to see its message. It runs only when you tap it, also in chats without drafts, and uses the chat's AI: a "Local only" chat never goes to a cloud one. The summary is not stored and nothing is sent to the chat. Voice notes count only if you have opened their text.
+
 ## History and draft context
 
 Drafts are only as good as the messages wa-app has stored. **Settings → History** shows what it has:

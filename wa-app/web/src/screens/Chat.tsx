@@ -7,6 +7,7 @@ import { Avatar } from '../components/Avatar'
 import { ChatBubble, type BubbleActions } from '../components/Bubble'
 import { ChatInfoSheet } from '../components/ChatInfoSheet'
 import { ChatMenu } from '../components/ChatMenu'
+import { SummarySheet } from '../components/SummarySheet'
 import { PollSheet } from '../components/PollSheet'
 import { ListSheet } from '../components/ListSheet'
 import { ChatAiSheet } from '../components/ChatAiSheet'
@@ -137,6 +138,10 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
   const [listsOpen, setListsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [pollOpen, setPollOpen] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(false)
+  // Opening a chat marks it read, so what was new is remembered from the first load.
+  const [unreadAtOpen, setUnreadAtOpen] = useState<number | null>(null)
+  if (unreadAtOpen === null && detail) setUnreadAtOpen(detail.chat.unread)
   const [attached, setAttached] = useState<File | null>(null)
   const [searching, setSearching] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
@@ -502,6 +507,10 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
             setMenuOpen(false)
             setListsOpen(true)
           }}
+          onSummary={() => {
+            setMenuOpen(false)
+            setSummaryOpen(true)
+          }}
           onAi={() => {
             setMenuOpen(false)
             setAiOpen(true)
@@ -519,6 +528,17 @@ export function Chat({ jid, active = true }: { jid: string; active?: boolean }) 
         />
       )}
       {pollOpen && <PollSheet jid={chatJid} onClose={() => setPollOpen(false)} />}
+      {summaryOpen && (
+        <SummarySheet
+          jid={chatJid}
+          unread={unreadAtOpen ?? 0}
+          onClose={() => setSummaryOpen(false)}
+          onJump={(id) => {
+            setSummaryOpen(false)
+            jumpTo(id)
+          }}
+        />
+      )}
       {listsOpen && <ListSheet jid={chatJid} onClose={() => setListsOpen(false)} />}
       {aiOpen && <ChatAiSheet jid={chatJid} onClose={() => setAiOpen(false)} />}
       {menuMessage && (

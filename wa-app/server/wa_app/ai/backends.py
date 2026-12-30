@@ -34,6 +34,7 @@ class Prompt:
     user: str
     fixed_system: str | None = None
     chat_system: str = ""
+    max_tokens: int = MAX_TOKENS
 
 
 class BackendError(Exception):
@@ -115,7 +116,7 @@ async def _anthropic(cfg: BackendCfg, secret: str | None, prompt: Prompt, timeou
         headers["x-api-key"] = secret
     body = {
         "model": cfg.model,
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": prompt.max_tokens,
         "system": [{"type": "text", "text": prompt.system, "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content": prompt.user}],
     }
@@ -230,7 +231,7 @@ async def _claude_cli(cfg: BackendCfg, prompt: Prompt, settings: Settings) -> st
     return env["result"]
 
 
-def _strip_fence(text: str) -> str:
+def strip_fence(text: str) -> str:
     text = text.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else ""
@@ -241,7 +242,7 @@ def _strip_fence(text: str) -> str:
 def parse_alternatives(text: str) -> list[str]:
     """`{"alternatives": [...]}` or a bare list, optionally in a ```json fence. Trimmed, de-duplicated, max 2."""
     try:
-        data = json.loads(_strip_fence(text))
+        data = json.loads(strip_fence(text))
     except ValueError:
         raise BackendError("No usable draft") from None
     if isinstance(data, dict):
