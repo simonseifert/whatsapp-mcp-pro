@@ -236,7 +236,9 @@ def test_only_text_voice_and_captioned_media_trigger(settings) -> None:
         conn.execute("INSERT INTO poll_options VALUES ('POLL', ?, 0, 'Da', 1)", (ANA,))
         conn.commit()
         conn.close()
-        await feed(rig, *(_event(ANA, m) for m in ("STK", "PIC", "DOC", "CARD", "POLL")))
+        _insert(settings, ANA, "UNSUP", text="[Unsupported message: open WhatsApp on your phone to see it]")
+        _insert(settings, ANA, "ONCE", text="[View once message: open it on your phone]")
+        await feed(rig, *(_event(ANA, m) for m in ("STK", "PIC", "DOC", "CARD", "POLL", "UNSUP", "ONCE")))
         assert rig.fake.calls == [] and rig.rows() == []
         for n, (mid, text, kind) in enumerate(
             [("TXT", "Dolaziš?", None), ("CAP", "Evo slika", "image"), ("VN", "", "ptt")]

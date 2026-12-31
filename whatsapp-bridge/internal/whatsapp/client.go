@@ -47,6 +47,7 @@ type Client struct {
 
 	// Connection state tracking
 	connMu              sync.RWMutex
+	scheduledMu         sync.Mutex // one opener of scheduled messages at a time
 	startedAt           time.Time
 	lastConnectedAt     time.Time
 	disconnectedAt      time.Time
@@ -801,6 +802,13 @@ func (c *Client) MarkDisconnected() {
 	if c.disconnectedAt.IsZero() {
 		c.disconnectedAt = time.Now()
 	}
+}
+
+// SocketLost reports that the last thing the bridge heard was "connected" while
+// there is no socket.
+func (c *Client) SocketLost() bool {
+	_, connectedAt, disconnectedAt, _ := c.ConnectionState()
+	return !connectedAt.IsZero() && disconnectedAt.IsZero() && !c.IsConnected()
 }
 
 // ForceReconnect drops the current socket and lets whatsmeow's auto-reconnect

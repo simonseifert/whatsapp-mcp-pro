@@ -119,7 +119,7 @@ func extractText(msg *waE2E.Message) string {
 		}
 	}
 
-	return ""
+	return extractRichText(msg)
 }
 
 // ExtractMediaInfo extracts media information from a WhatsApp message
@@ -138,6 +138,11 @@ func ExtractMediaInfo(msg *waE2E.Message) (mediaType string, filename string, ur
 	if vid := msg.GetVideoMessage(); vid != nil {
 		return "video", "video_" + time.Now().Format("20060102_150405") + ".mp4",
 			vid.GetURL(), vid.GetDirectPath(), vid.GetMediaKey(), vid.GetFileSHA256(), vid.GetFileEncSHA256(), vid.GetFileLength()
+	}
+
+	// A round video message is encrypted and downloaded like any video
+	if ptv := msg.GetPtvMessage(); ptv != nil {
+		return ExtractMediaInfo(&waE2E.Message{VideoMessage: ptv})
 	}
 
 	// Check for audio message
@@ -162,6 +167,10 @@ func ExtractMediaInfo(msg *waE2E.Message) (mediaType string, filename string, ur
 			doc.GetURL(), doc.GetDirectPath(), doc.GetMediaKey(), doc.GetFileSHA256(), doc.GetFileEncSHA256(), doc.GetFileLength()
 	}
 
+	if attached := attachedMedia(msg); attached != nil {
+		return ExtractMediaInfo(attached)
+	}
+
 	return "", "", "", "", nil, nil, nil, 0
 }
 
@@ -183,6 +192,30 @@ func messageContextInfo(msg *waE2E.Message) *waE2E.ContextInfo {
 		return msg.GetAudioMessage().GetContextInfo()
 	case msg.GetStickerMessage() != nil:
 		return msg.GetStickerMessage().GetContextInfo()
+	case msg.GetPtvMessage() != nil:
+		return msg.GetPtvMessage().GetContextInfo()
+	case msg.GetLocationMessage() != nil:
+		return msg.GetLocationMessage().GetContextInfo()
+	case msg.GetContactMessage() != nil:
+		return msg.GetContactMessage().GetContextInfo()
+	case msg.GetEventMessage() != nil:
+		return msg.GetEventMessage().GetContextInfo()
+	case msg.GetButtonsMessage() != nil:
+		return msg.GetButtonsMessage().GetContextInfo()
+	case msg.GetInteractiveMessage() != nil:
+		return msg.GetInteractiveMessage().GetContextInfo()
+	case msg.GetListMessage() != nil:
+		return msg.GetListMessage().GetContextInfo()
+	case msg.GetTemplateMessage() != nil:
+		return msg.GetTemplateMessage().GetContextInfo()
+	case msg.GetButtonsResponseMessage() != nil:
+		return msg.GetButtonsResponseMessage().GetContextInfo()
+	case msg.GetTemplateButtonReplyMessage() != nil:
+		return msg.GetTemplateButtonReplyMessage().GetContextInfo()
+	case msg.GetListResponseMessage() != nil:
+		return msg.GetListResponseMessage().GetContextInfo()
+	case msg.GetInteractiveResponseMessage() != nil:
+		return msg.GetInteractiveResponseMessage().GetContextInfo()
 	}
 	return nil
 }

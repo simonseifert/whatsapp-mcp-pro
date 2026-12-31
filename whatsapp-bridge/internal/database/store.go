@@ -196,6 +196,10 @@ func runMigrations(db *sql.DB) error {
 	if err := createMessageReceiptsTable(db); err != nil {
 		return err
 	}
+	// Messages somebody scheduled, until their key arrives (migrations/017).
+	if err := createScheduledTables(db); err != nil {
+		return err
+	}
 	// Starred messages (migrations/015).
 	return createStarredMessagesTable(db)
 }

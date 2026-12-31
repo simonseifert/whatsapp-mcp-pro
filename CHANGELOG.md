@@ -6,6 +6,23 @@ All notable changes to this fork are recorded here. The format follows
 
 ## [Unreleased]
 
+### Messages that went missing (2026-12-31)
+
+The bridge dropped every message it found no text or media in, without a trace. The business message part follows
+[openclaw/wacli](https://github.com/openclaw/wacli) (MIT).
+
+- Business messages (templates, buttons, lists), events, group invites, live locations, orders, products and sticker
+  packs are stored as text, with their buttons and links as lines and an attached file as a file. Round video messages
+  are videos.
+- A message somebody scheduled shows when it is due. It arrives encrypted and its key comes later; the bridge now keeps
+  both until they meet (migration 017).
+- Anything else a person would see in WhatsApp shows as "Unsupported message", and a view once message as "View once
+  message", instead of nothing. Automatic AI drafts skip both. The log names the kind, never the content.
+- Messages imported from history are unwrapped like live ones. Those in chats with disappearing messages and files with
+  a caption were skipped. Messages missed earlier come back only when their history is loaded again.
+- A group message from history keeps its author when WhatsApp names them outside the message key.
+- The bridge reconnects when it was told "connected" but has no socket.
+
 ### Added
 
 - wa-app: Settings has a colour for my own messages (blue, grey, amber, brown) and a chat background (waves, dots, glow,
