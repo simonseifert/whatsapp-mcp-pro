@@ -23,6 +23,7 @@ from lib.identity import get_identity as whatsapp_get_identity
 from lib.identity import list_identities as whatsapp_list_identities
 from lib.naming import list_unnamed_contacts as naming_list_unnamed_contacts
 from lib.naming import set_contact_names as naming_set_contact_names
+from lib.quotes import reply_context
 from lib.utils import WHATSAPP_API_BASE_URL as _BRIDGE_URL
 from lib.utils import logger
 from lib.wa_app import get_auto_drafts as wa_app_get_auto_drafts
@@ -300,6 +301,8 @@ def list_messages(
     Hints:
         - If expected messages are missing, use `request_history` to sync older messages from phone
         - Set include_context=True to get surrounding messages inline, saving a get_message_context round-trip
+        - A reply carries quoted_message_id, quoted_sender_name (or quoted_from_me) and quoted_text_preview: the message
+          it answers. forwarded=true marks text the sender passed on rather than wrote
         - Use `search_contacts` first to find a contact's JID for filtering
     """
     messages = whatsapp_list_messages(
@@ -1456,12 +1459,13 @@ def check_inbox(
             rows = conn.execute(
                 "SELECT m.rowid AS rowid, m.chat_jid, m.sender_name, m.content, "
                 "m.media_type, m.timestamp, m.is_from_me, c.name AS chat_name, "
-                f"{change_columns(conn, 'm')} "
+                f"{change_columns(conn, 'm')}, m.id "
                 f"FROM messages m LEFT JOIN chats c ON c.jid = m.chat_jid {where} "
                 "ORDER BY m.rowid DESC LIMIT ?",
                 [*args, limit],
             ).fetchall()
             backlog = int(conn.execute(f"SELECT COUNT(*) FROM messages m {where}", args).fetchone()[0])
+            context = reply_context(conn, [(r["id"], r["chat_jid"]) for r in rows])
         finally:
             conn.close()
 
@@ -1486,6 +1490,7 @@ def check_inbox(
             ),
             "timestamp": r["timestamp"],
             **change_flags(r[8], r[9]),
+            **context.get((r["id"], r["chat_jid"]), {}),
         }
         for r in kept
     ]
