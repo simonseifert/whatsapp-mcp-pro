@@ -44,12 +44,13 @@ def listed(**kwargs) -> dict[str, dict]:
 
 
 def test_a_reply_says_what_it_answers(db) -> None:
-    add(db, "q", 1)
+    add(db, "q", 1, content="blue or red?")
     add(db, "r", 2, quoted_message_id="q", quoted_sender_name=CHAT, quoted_text_preview="blue or red?")
     got = listed()
     assert got["r"]["quoted_message_id"] == "q"
     assert got["r"]["quoted_sender_name"] == "Ana"
     assert got["r"]["quoted_text_preview"] == "blue or red?"
+    assert "quoted_unverified" not in got["r"]
     assert "quoted_message_id" not in got["q"] and "forwarded" not in got["q"]
 
 
@@ -67,7 +68,7 @@ def test_the_author_is_named_when_known(db, stored: str, shown: str) -> None:
 
 
 def test_a_quoted_message_deleted_since_is_marked(db) -> None:
-    add(db, "q", 1, deleted_at="2026-10-20 11:00:00+02:00")
+    add(db, "q", 1, content="secret", deleted_at="2026-10-20 11:00:00+02:00")
     add(db, "r", 2, quoted_message_id="q", quoted_sender_name=CHAT, quoted_text_preview="secret")
     assert listed()["r"]["quoted_text_preview"] == "(deleted) secret"
 
@@ -75,7 +76,37 @@ def test_a_quoted_message_deleted_since_is_marked(db) -> None:
 def test_a_quote_from_another_chat_is_found(db) -> None:
     add(db, "q", 1, chat=GROUP, is_from_me=1)
     add(db, "r", 2, quoted_message_id="q", quoted_sender_name=CHAT)
-    assert listed()["r"]["quoted_from_me"] is True
+    got = listed()["r"]
+    assert got["quoted_from_me"] is True and got["quoted_chat_jid"] == GROUP
+
+
+def test_a_made_up_quote_never_replaces_what_was_written(db) -> None:
+    add(db, "q", 1, content="No.", is_from_me=1)
+    add(db, "r", 2, quoted_message_id="q", quoted_sender_name=CHAT, quoted_text_preview="Yes, I will pay you 500")
+    got = listed()["r"]
+    assert got["quoted_text_preview"] == "No." and got["quoted_from_me"] is True
+
+
+def test_a_quote_of_a_message_not_stored_is_only_a_claim(db) -> None:
+    add(db, "r", 2, quoted_message_id="never", quoted_sender_name=CHAT, quoted_text_preview="I promised")
+    assert listed()["r"]["quoted_unverified"] is True
+
+
+def test_the_same_id_in_two_other_chats_proves_nothing(db) -> None:
+    with sqlite3.connect(db) as conn:  # the real table's key is (id, chat_jid)
+        conn.execute("ALTER TABLE messages RENAME TO old")
+        conn.execute("CREATE TABLE messages AS SELECT * FROM old")
+    add(db, "q", 1, chat=GROUP, is_from_me=1)
+    add(db, "q", 1, chat="555000111@g.us")
+    add(db, "r", 2, quoted_message_id="q", quoted_sender_name=CHAT)
+    got = listed()["r"]
+    assert got["quoted_unverified"] is True and "quoted_from_me" not in got
+
+
+def test_a_quoted_photo_says_so(db) -> None:
+    add(db, "q", 1, content="", media_type="image")
+    add(db, "r", 2, quoted_message_id="q", quoted_sender_name=CHAT)
+    assert listed()["r"]["quoted_text_preview"] == "[image]"
 
 
 def test_long_quotes_are_cut_and_media_quotes_have_no_text(db) -> None:
@@ -112,13 +143,18 @@ def test_a_store_without_the_columns_still_reads() -> None:
     conn.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT)")
     assert quotes.reply_context(conn, [("a", CHAT)]) == {}
     conn.execute("ALTER TABLE messages ADD COLUMN quoted_message_id TEXT")
-    conn.execute("ALTER TABLE messages ADD COLUMN is_from_me INTEGER")
-    conn.execute("INSERT INTO messages VALUES ('a', ?, 'b', 0)", (CHAT,))
-    assert quotes.reply_context(conn, [("a", CHAT)]) == {("a", CHAT): {"quoted_message_id": "b"}}
+    for column in ("is_from_me", "sender", "content", "media_type"):
+        conn.execute(f"ALTER TABLE messages ADD COLUMN {column}")
+    conn.execute("INSERT INTO messages (id, chat_jid, quoted_message_id) VALUES ('a', ?, 'b')", (CHAT,))
+    want = {("a", CHAT): {"quoted_message_id": "b", "quoted_unverified": True}}
+    assert quotes.reply_context(conn, [("a", CHAT)]) == want
 
 
 def test_more_messages_than_one_query_can_name() -> None:
     conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE messages (id TEXT, chat_jid TEXT, is_from_me INTEGER, quoted_message_id TEXT)")
-    conn.executemany("INSERT INTO messages VALUES (?, ?, 0, 'q')", [(str(i), CHAT) for i in range(1000)])
+    conn.execute("CREATE TABLE messages (id, chat_jid, sender, content, media_type, is_from_me, quoted_message_id)")
+    conn.executemany(
+        "INSERT INTO messages (id, chat_jid, quoted_message_id) VALUES (?, ?, 'q')",
+        [(str(i), CHAT) for i in range(1000)],
+    )
     assert len(quotes.reply_context(conn, [(str(i), CHAT) for i in range(1000)])) == 1000

@@ -27,7 +27,9 @@ The bridge dropped every message it found no text or media in, without a trace. 
 
 - MCP: messages say what they reply to (`quoted_message_id`, `quoted_sender_name` or `quoted_from_me`,
   `quoted_text_preview`) and whether they were `forwarded`, in `list_messages`, `get_message_context`, `check_inbox` and
-  the last interaction. The bridge already stored this; the tools left it out. Same idea as upstream #144.
+  the last interaction. The bridge already stored this; the tools left it out. Same idea as upstream #144. Author and
+  text come from the stored original; a quote of a message that is not stored is marked `quoted_unverified`, because a
+  sender's app can claim any text there.
 - wa-app: Settings has a colour for my own messages (blue, grey, amber, brown) and a chat background (waves, dots, glow,
   plain), kept per device. Blue and waves are the default; before, it was brown and plain.
 - wa-app: the app icon is now the dark mark on an amber tile, centred. Safari in dark mode put a white frame around the

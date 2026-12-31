@@ -302,7 +302,8 @@ def list_messages(
         - If expected messages are missing, use `request_history` to sync older messages from phone
         - Set include_context=True to get surrounding messages inline, saving a get_message_context round-trip
         - A reply carries quoted_message_id, quoted_sender_name (or quoted_from_me) and quoted_text_preview: the message
-          it answers. forwarded=true marks text the sender passed on rather than wrote
+          it answers. quoted_unverified=true means that message is not stored, so author and text are only what the
+          replying sender claims. forwarded=true marks text the sender passed on rather than wrote
         - Use `search_contacts` first to find a contact's JID for filtering
     """
     messages = whatsapp_list_messages(

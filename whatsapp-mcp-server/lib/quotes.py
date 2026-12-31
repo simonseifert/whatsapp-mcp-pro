@@ -45,33 +45,55 @@ def reply_context(conn: sqlite3.Connection, keys: Sequence[tuple[str, str]]) -> 
             if (row[0], row[1]) in wanted and (row[2] or row[5])
         ]
 
-    # The quoted message itself, when stored: whether it was mine, and whether it has been deleted since.
-    # The same chat is preferred, but "reply privately" quotes a message of another one.
+    # The quoted message itself. The quote inside a reply is only what its sender's app claims: a changed client can put
+    # any words in anybody's mouth, mine included. So author and text come from the stored original.
+    edited = "COALESCE(is_edited, 0)" if "is_edited" in cols else "0"
     deleted = "deleted_at" if "deleted_at" in cols else "NULL"
-    originals: dict[str, dict[str, tuple[bool, Any]]] = {}
+    originals: dict[str, dict[str, tuple[Any, ...]]] = {}
     for ids in _batches(row[2] for row in rows if row[2]):
         marks = ",".join("?" * len(ids))
-        for msg_id, chat, mine, gone in conn.execute(
-            f"SELECT id, chat_jid, is_from_me, {deleted} FROM messages WHERE id IN ({marks})", ids
+        for original in conn.execute(
+            f"SELECT id, chat_jid, sender, content, media_type, is_from_me, {edited}, {deleted}"
+            f" FROM messages WHERE id IN ({marks})",
+            ids,
         ):
-            originals.setdefault(msg_id, {})[chat] = (bool(mine), gone)
+            originals.setdefault(original[0], {})[original[1]] = original
 
-    names = resolve_display_names(conn, {form for row in rows if row[3] for form in _address_forms(row[3])})
+    def original_of(quoted_id: str, chat: str) -> tuple[Any, ...] | None:
+        """In the same chat, else the only message with that id ("reply privately" quotes another chat)."""
+        found = originals.get(quoted_id, {})
+        return found.get(chat) or (next(iter(found.values())) if len(found) == 1 else None)
+
+    senders = {row[3] for row in rows if row[3]} | {
+        o[2] for found in originals.values() for o in found.values() if o[2]
+    }
+    names = resolve_display_names(conn, {form for sender in senders for form in _address_forms(sender)})
+
+    def name_of(sender: str) -> str:
+        return next((names[f].name for f in _address_forms(sender) if f in names), sender)
+
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for msg_id, chat, quoted_id, sender, text, forwarded in rows:
         entry: dict[str, Any] = {}
         if quoted_id:
             entry["quoted_message_id"] = quoted_id
-            found = originals.get(quoted_id, {})
-            mine, gone = found.get(chat) or (next(iter(found.values())) if len(found) == 1 else (False, None))
-            if mine:
-                entry["quoted_from_me"] = True
-            elif sender:
-                known = next((names[f] for f in _address_forms(sender) if f in names), None)
-                entry["quoted_sender_name"] = known.name if known else sender
+            original = original_of(quoted_id, chat)
+            if original is None:
+                entry["quoted_unverified"] = True
+                gone = was_edited = None
+            else:
+                _, original_chat, sender, text, media_type, mine, was_edited, gone = original
+                text = text or (f"[{media_type}]" if media_type else None)
+                if original_chat != chat:
+                    entry["quoted_chat_jid"] = original_chat
+                if mine:
+                    entry["quoted_from_me"] = True
+                    sender = None
+            if sender:
+                entry["quoted_sender_name"] = name_of(sender)
             if text and len(text) > PREVIEW_CHARS:
                 text = text[:PREVIEW_CHARS] + "…"
-            preview = mark_content(text, False, gone)
+            preview = mark_content(text, was_edited, gone)
             if preview:
                 entry["quoted_text_preview"] = preview
         if forwarded:
