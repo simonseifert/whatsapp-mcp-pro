@@ -32,6 +32,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M11.5 15.5l1.5 1.5 8.5-9.5" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6.5 10a5.5 5.5 0 0111 0v3l1.5 3H5l1.5-3z" />
+      <path d="M10 19.5a2 2 0 004 0" />
+    </>
+  ),
   bellOff: (
     <>
       <path d="M8.5 5.5A5.5 5.5 0 0117.5 10v3l1.5 3H8M6.5 9.5V13L5 16h1.5" />

@@ -36,11 +36,11 @@ class _Hub(Protocol):
     def chat_open(self, chat_jid: str) -> bool: ...
 
 
-def _cut(text: str, limit: int) -> str:
+def cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _body(message: dict) -> str | None:
+def body_line(message: dict) -> str | None:
     """The line to show, or None when there is nothing worth a notification (call-log rows, unknown media, empty)."""
     text = " ".join((message.get("text") or "").split())
     media = message.get("media")
@@ -69,23 +69,30 @@ def payload_for(chat: store.ChatSummary, message: dict) -> dict | None:
     """The push payload for one message, or None when it must not notify (own, system or deleted messages)."""
     if message.get("from_me") or message.get("system") or message.get("deleted"):
         return None
-    body = _body(message)
+    body = body_line(message)
     if not body:
         return None
     sender = message.get("sender_name")
     if chat.kind in store.GROUP_KINDS and sender:
         body = f"{sender}: {body}"
-    payload = {
-        "chat_jid": chat.jid,
-        "title": _cut(chat.name, MAX_TITLE),
-        "body": _cut(body, MAX_BODY),
-        "tag": chat.jid,
-        "url": f"/chat/{quote(chat.jid, safe='')}",
-    }
-    limit = MAX_BODY
+    return fit(
+        {
+            "chat_jid": chat.jid,
+            "title": cut(chat.name, MAX_TITLE),
+            "body": body,
+            "tag": chat.jid,
+            "url": f"/chat/{quote(chat.jid, safe='')}",
+        }
+    )
+
+
+def fit(payload: dict[str, str]) -> dict[str, str]:
+    """The payload with its body cut to what a notification shows and a push may weigh."""
+    body, limit = payload["body"], MAX_BODY
+    payload["body"] = cut(body, limit)
     while len(json.dumps(payload).encode()) > MAX_PAYLOAD_BYTES and limit > 20:  # astral characters weigh 12 bytes
         limit //= 2
-        payload["body"] = _cut(body, limit)
+        payload["body"] = cut(body, limit)
     return payload
 
 

@@ -9,6 +9,7 @@ import { ChatList } from './ChatList'
 import { Calls } from './Calls'
 import { Channels } from './Channels'
 import { Communities } from './Communities'
+import { Reminders } from './Reminders'
 import { Starred } from './Starred'
 import { Search } from './Search'
 import { Settings } from './Settings'
@@ -65,6 +66,7 @@ export function AppShell({ onLogout }: { onLogout: (everywhere: boolean) => void
         <Routes location={list}>
           <Route path="/" element={<ChatList openJid={jid} />} />
           <Route path="/search" element={<Search />} />
+          <Route path="/reminders" element={<Reminders />} />
           <Route path="/starred" element={<Starred />} />
           <Route path="/archived" element={<ChatList archived openJid={jid} />} />
           <Route path="/channels" element={<Channels openJid={jid} />} />

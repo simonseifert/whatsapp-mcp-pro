@@ -18,6 +18,7 @@ import type {
   HistoryStatus,
   SearchResponse,
   CallsResponse,
+  RemindersResponse,
   StarredResponse,
 } from './api-types'
 
@@ -356,6 +357,25 @@ export async function updateList(id: number, patch: { name?: string; position?: 
 
 export async function deleteList(id: number): Promise<void> {
   await apiFetch(`/api/lists/${id}`, { method: 'DELETE' })
+}
+
+export function fetchReminders(): Promise<RemindersResponse> {
+  return apiFetch<RemindersResponse>('/api/reminders')
+}
+
+/** `dueAt` in unix seconds; without a message the reminder is on the chat. */
+export async function createReminder(jid: string, dueAt: number, messageId?: string): Promise<void> {
+  const body = { chat_jid: jid, due_at: dueAt, ...(messageId ? { message_id: messageId } : {}) }
+  await apiFetch('/api/reminders', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export async function deleteReminder(id: number): Promise<void> {
+  await apiFetch(`/api/reminders/${id}`, { method: 'DELETE' })
+}
+
+/** Takes the chat out of "To reply" until something newer arrives. Nothing is sent. */
+export async function markNoReply(jid: string): Promise<void> {
+  await apiFetch(`/api/chats/${encodeURIComponent(jid)}/no-reply`, { method: 'POST' })
 }
 
 /** Saved replies, most used first. */

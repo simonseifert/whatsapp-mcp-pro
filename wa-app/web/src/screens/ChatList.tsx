@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon'
 import { dayKey, fold } from '../format'
 import { MIN_QUERY } from '../snippet'
 import { useChats } from '../useChats'
+import { useReminders } from '../useReminders'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -19,6 +20,7 @@ export function ChatList({ archived = false, openJid }: { archived?: boolean; op
   // A list deleted since it was chosen is gone from the chips: show All instead.
   const filter = chips && !chips.some((c) => c.id === picked) ? 'all' : picked
   const { data, error, loadedQuery, retry, loadMore } = useChats(filter, archived, query)
+  const { reminders } = useReminders()
   const sentinel = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const messageSearch = `/search?q=${encodeURIComponent(text.trim())}`
@@ -67,6 +69,10 @@ export function ChatList({ archived = false, openJid }: { archived?: boolean; op
   const today = dayKey(new Date().toISOString())
   const showArchivedRow = !archived && filter === 'all' && text.trim() === '' && (data?.archived_count ?? 0) > 0
 
+  const due = reminders?.filter((r) => r.due).length ?? 0
+  // Reminders come due whatever the filter shows; the ones still ahead only sit above the plain list.
+  const showReminders = !archived && text.trim() === '' && (due > 0 || (filter === 'all' && (reminders?.length ?? 0) > 0))
+
   return (
     <div className="pane-scroll">
       <header className="lhead">
@@ -110,6 +116,22 @@ export function ChatList({ archived = false, openJid }: { archived?: boolean; op
       )}
       {data && (
         <ul className="ls">
+          {showReminders && (
+            <li>
+              <Link className="row arch" to="/reminders">
+                <div className="av" aria-hidden="true">
+                  <Icon name="bell" size={24} />
+                </div>
+                <div className="body">
+                  <span>Reminders</span>
+                  <span className="cnt">
+                    {due > 0 ? <b className="remind-due">{due} due</b> : reminders?.length}
+                    <Icon name="chevron" size={16} />
+                  </span>
+                </div>
+              </Link>
+            </li>
+          )}
           {showArchivedRow && (
             <li>
               <Link className="row arch" to="/archived">
@@ -148,7 +170,7 @@ export function ChatList({ archived = false, openJid }: { archived?: boolean; op
       )}
       {hasMore && <div ref={sentinel} className="more-sentinel" aria-hidden="true" />}
       {data && chats.length === 0 && (
-        <p className="empty-state">{text.trim() ? 'No chats match your search.' : archived ? 'No archived chats.' : 'No chats here.'}</p>
+        <p className="empty-state">{text.trim() ? 'No chats match your search.' : archived ? 'No archived chats.' : filter === 'waiting' ? 'Nobody is waiting for your reply.' : 'No chats here.'}</p>
       )}
     </div>
   )

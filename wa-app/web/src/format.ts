@@ -57,6 +57,18 @@ export function formatDayLabel(iso: string, now: Date = new Date()): string {
   return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** When a reminder is due (unix seconds): "19:00" today, "Tomorrow 09:00", "Monday 09:00" within a week, else the date. */
+export function formatDue(at: number, now: Date = new Date()): string {
+  const due = new Date(at * 1000)
+  const clock = `${two(due.getHours())}:${two(due.getMinutes())}`
+  const days = Math.round((startOfDay(due) - startOfDay(now)) / DAY_MS)
+  if (days === 0) return clock
+  if (days === 1) return `Tomorrow ${clock}`
+  if (days === -1) return `Yesterday ${clock}`
+  if (days > 1 && days < 7) return `${due.toLocaleDateString('en-GB', { weekday: 'long' })} ${clock}`
+  return `${due.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${clock}`
+}
+
 /** Local calendar day key, to start a new separator when it changes. */
 export function dayKey(iso: string): string {
   const d = new Date(iso)

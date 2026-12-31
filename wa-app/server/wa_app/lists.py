@@ -15,6 +15,7 @@ MAX_NAME = 40
 BUILTIN_CHIPS = [
     ("all", "All"),
     ("unread", "Unread"),
+    ("waiting", "To reply"),
     ("favourites", "Favourites"),
     ("groups", "Groups"),
     ("mentions", "Mentions and replies"),

@@ -18,6 +18,7 @@ type Props = {
   onRevoke?: () => void
   onStar?: () => void
   onForward?: () => void
+  onRemind?: () => void
   /** Shows the message in another language, or hides that again. */
   onTranslate?: () => void
   translated?: boolean
@@ -39,6 +40,7 @@ export function MessageMenu({
   onRevoke,
   onStar,
   onForward,
+  onRemind,
   onTranslate,
   translated = false,
   now: clock,
@@ -90,6 +92,12 @@ export function MessageMenu({
           <button className="menu-item" type="button" onClick={onStar}>
             <Icon name="star" size={20} />
             {m.starred ? 'Unstar' : 'Star'}
+          </button>
+        )}
+        {!m.system && !m.deleted && onRemind && (
+          <button className="menu-item" type="button" onClick={onRemind}>
+            <Icon name="bell" size={20} />
+            Remind me
           </button>
         )}
         {canForward(m) && onForward && (

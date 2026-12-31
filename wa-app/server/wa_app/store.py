@@ -18,7 +18,7 @@ from .unread import SHOWN, UnreadCounter, is_reaction, shown
 
 # "all", "unread", "favourites", "groups", "mentions", or "list:<id>" (a custom list, see lists.py).
 ChatFilter = str
-FILTERS: tuple[str, ...] = ("all", "unread", "favourites", "groups", "mentions")
+FILTERS: tuple[str, ...] = ("all", "unread", "waiting", "favourites", "groups", "mentions")
 GROUP_KINDS = ("group", "community_group", "announcement")
 PREVIEW_MAX = 300
 _PHONE_SUFFIX = "@s.whatsapp.net"
@@ -53,6 +53,9 @@ class ChatSummary:
     muted: bool
     archived: bool
     community_name: str | None
+    # Somebody is waiting for my answer (_waiting). Worked out for the "waiting" filter and for a single chat only: the
+    # other lists would pay for it on every group.
+    waiting: bool = False
 
 
 def open_ro(settings: Settings) -> sqlite3.Connection:
@@ -523,6 +526,12 @@ def list_chats_page(
         last = _last_message(conn, conv.forms, deleted_sql)
         if last is not None:
             found.append((conv, last))
+    waiting: set[str] = set()
+    if filter == "waiting" or only_jid is not None:
+        dismissed = _no_reply_marks(appconn)
+        waiting = {c.jid for c, last in found if _waiting(conn, c, last, dismissed, mcols, store_dir, now)}
+        if filter == "waiting":
+            found = [(c, last) for c, last in found if c.jid in waiting]
 
     group_infos = _group_info(conn, [c.jid for c, _ in found if c.jid.endswith(("@g.us", "@newsletter"))])
     kinds = {c.jid: _kind(c.jid, group_infos.get(c.jid, {})) for c, _ in found}
@@ -618,6 +627,7 @@ def list_chats_page(
                 muted=muted,
                 archived=state.archived,
                 community_name=community_name,
+                waiting=conv.jid in waiting,
             )
         )
 
@@ -662,6 +672,75 @@ def _list_members(appconn: sqlite3.Connection, list_id: int) -> set[str]:
         return set()
 
 
+WAITING_DAYS = 30  # older than this, nobody is waiting any more
+
+
+def _no_reply_marks(appconn: sqlite3.Connection) -> dict[str, float]:
+    try:
+        with appdb.db_lock:
+            return dict(appconn.execute("SELECT chat_jid, at FROM no_reply").fetchall())
+    except sqlite3.OperationalError:  # an app db from before the filter
+        return {}
+
+
+def _last_answer(conn: sqlite3.Connection, forms: list[str], store_dir: Path | None) -> float:
+    """When I last wrote or reacted in the chat (unix); 0 when never."""
+    marks = _marks(forms)
+    # The bridge also keeps every reaction as a message row, and that row stays when the reaction is taken back: with
+    # the reactions table there, only the table says what still stands.
+    has_reactions = _table_exists(conn, "message_reactions")
+    skip = f" AND NOT {is_reaction()}" if has_reactions else ""
+    written = [
+        stamp.timestamp()
+        for (raw,) in conn.execute(  # as in _last_message: the raw order is nearly right, the exact one is decided here
+            f"SELECT timestamp FROM messages WHERE chat_jid IN ({marks}) AND is_from_me = 1{skip}"
+            " ORDER BY timestamp DESC LIMIT 20",
+            forms,
+        )
+        if (stamp := parse_ts(raw))
+    ]
+    reacted: list[float] = []
+    if has_reactions:
+        rows = conn.execute(
+            f"SELECT sender, MAX(julianday(reacted_at)) FROM message_reactions"
+            f" WHERE chat_jid IN ({marks}) AND emoji <> '' GROUP BY sender",
+            forms,
+        ).fetchall()
+        own = _own_ids(conn, store_dir, forms) if rows else set()
+        reacted = [(day - _UNIX_EPOCH_JULIAN) * 86400 for sender, day in rows if day and _bare(sender) in own]
+    return max([*written, *reacted], default=0.0)
+
+
+def _waiting(
+    conn: sqlite3.Connection,
+    conv: _Conversation,
+    last: tuple,
+    dismissed: dict[str, float],
+    mcols: set[str],
+    store_dir: Path | None,
+    now: float,
+) -> bool:
+    """Whether the chat waits for my answer. One person: the last message is theirs. A group: somebody mentioned me or
+    replied to me since I last wrote or reacted there. A call, a deleted message and anything older than WAITING_DAYS
+    do not count, nor does what I marked "no reply needed"."""
+    if conv.jid.endswith("@newsletter"):
+        return False
+    stamp, from_me, media_type, deleted_at, is_system = parse_ts(last[5]), last[6], last[7], last[9], last[10]
+    oldest = now - WAITING_DAYS * 86400
+    if stamp is None or stamp.timestamp() < oldest:
+        return False
+    group = conv.jid.endswith("@g.us")
+    if not group and (from_me or deleted_at or is_system or media_type == "call"):
+        return False
+    done = max((dismissed[f] for f in (conv.jid, *conv.forms) if f in dismissed), default=0.0)
+    if stamp.timestamp() <= done:
+        return False
+    since = max(done, oldest, _last_answer(conn, conv.forms, store_dir))
+    if group:
+        return _has_unread_mention(conn, conv, datetime.fromtimestamp(since, UTC), mcols, store_dir, everyone=False)
+    return stamp.timestamp() >= since
+
+
 _EVERYONE = re.compile(r"(?<![\w@])@(?:all|everyone)\b", re.IGNORECASE)
 
 
@@ -671,10 +750,12 @@ def _has_unread_mention(
     marker: datetime | None,
     mcols: set[str],
     store_dir: Path | None,
+    *,
+    everyone: bool = True,
 ) -> bool:
     """WhatsApp's "mentions and replies": an unread incoming message that @-mentions me (phone or LID form), quotes
     one of my messages, or says @all / @everyone. Without a read marker nothing counts (no way to say what is unread).
-    A store without `mentioned_jids` (an older bridge) still matches replies and @all."""
+    A store without `mentioned_jids` (an older bridge) still matches replies and @all. `everyone` False leaves @all out."""
     if marker is None:
         return False
     forms = conv.forms
@@ -700,7 +781,7 @@ def _has_unread_mention(
         return False
     own: set[str] | None = None
     for content, mentions, replied in rows:
-        if replied or _EVERYONE.search(content or ""):
+        if replied or (everyone and _EVERYONE.search(content or "")):
             return True
         if mentions:
             try:

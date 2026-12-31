@@ -1,12 +1,13 @@
 import type { FilterChip } from '../api-types'
 
-/** `all`, `unread`, `favourites`, `groups`, `mentions`, or `list:<id>`: the server defines them (see /api/chat-filters). */
+/** `all`, `unread`, `waiting`, `favourites`, `groups`, `mentions`, or `list:<id>`: the server defines them (see /api/chat-filters). */
 export type Filter = string
 
 /** Shown until the server's chips arrive, so the row never jumps in empty. */
 export const BUILT_IN_CHIPS: FilterChip[] = [
   { id: 'all', label: 'All' },
   { id: 'unread', label: 'Unread' },
+  { id: 'waiting', label: 'To reply' },
   { id: 'favourites', label: 'Favourites' },
   { id: 'groups', label: 'Groups' },
   { id: 'mentions', label: 'Mentions and replies' },

@@ -2469,6 +2469,7 @@ button.summary-point {
 
 .sheet select,
 .sheet textarea,
+.remind-own input,
 .poll-form input:not([role='switch']) {
   min-height: var(--spacing-touch);
   padding: var(--spacing-sm) var(--spacing-md);
@@ -3153,6 +3154,66 @@ button.summary-point {
 
 .info-all {
   width: 100%;
+}
+
+/* --- reminders --------------------------------------------------------------------------------------------------- */
+.remind-choices {
+  display: flex;
+  flex-direction: column;
+}
+
+.remind-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  min-height: var(--spacing-touch);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.remind-choice .when {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.remind-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.remind-own input {
+  width: 100%;
+  min-width: 0; /* iOS gives a date field its own width */
+  appearance: none;
+}
+
+.remind-row {
+  display: flex;
+  align-items: center;
+}
+
+.remind-row .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.remind-row .iconbtn {
+  flex: none;
+  margin-inline-end: var(--spacing-sm);
+}
+
+.remind-row .time b,
+.remind-due {
+  color: var(--accent-text);
+  font-weight: var(--font-weight-title);
 }
 
 .poll-form {
