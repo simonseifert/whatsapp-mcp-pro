@@ -52,6 +52,7 @@ from lib.idempotency import (
 )
 from lib.identity import Identity, directory_available, get_identity, list_identities
 from lib.naming import SOURCE_USER, ensure_nickname_source_column, resolve_display_names
+from lib.quotes import reply_context
 from lib.utils import MESSAGES_DB_PATH, WHATSAPP_DB_PATH, canonical_chat_jid, logger, to_sql_utc
 
 # Use environment variable for bridge host, default to localhost:8080 for development
@@ -266,6 +267,7 @@ class Message:
     sender_name_source: str | None = None  # user, agent_inferred (shown "(unverified)"), address_book, ...
     is_edited: bool = False  # content is the latest edit; see get_message_edits
     deleted_at: str | None = None  # revoked ("deleted for everyone"); content kept
+    context: dict[str, Any] | None = None  # what it replies to and whether it was forwarded; see lib/quotes.py
 
     def __post_init__(self) -> None:
         # sender and content come straight from the store, where a stand-in
@@ -294,6 +296,8 @@ class Message:
         if self.media_type:
             result["filename"] = self.filename
             result["file_length"] = self.file_length
+        if self.context:
+            result.update(self.context)
         return result
 
 
@@ -520,6 +524,13 @@ def get_sender_name(sender_jid: str) -> str:
                     pass
 
 
+def _attach_context(conn: sqlite3.Connection, messages: list[Message]) -> None:
+    """Fill in what each message replies to, in one batch."""
+    found = reply_context(conn, [(m.id, m.chat_jid) for m in messages])
+    for m in messages:
+        m.context = found.get((m.id, m.chat_jid))
+
+
 def format_message(message: Message, show_chat_info: bool = True) -> str:
     """Print a single message with consistent formatting."""
     output = ""
@@ -669,6 +680,7 @@ def list_messages(
                     message.sender_name_source = "chat_export"
             if message.chat_jid in dm_nicks:
                 message.chat_name = dm_nicks[message.chat_jid].name
+        _attach_context(conn, result)
 
         if include_context and result:
             # Add context for each message
@@ -803,6 +815,7 @@ def get_message_context(message_id: str, before: int = 5, after: int = 5) -> Mes
                 )
             )
 
+        _attach_context(conn, [*before_messages, target_message, *after_messages])
         return MessageContext(message=target_message, before=before_messages, after=after_messages)
 
     except sqlite3.Error as e:
@@ -1155,6 +1168,7 @@ def get_last_interaction(jid: str) -> dict[str, Any] | None:
             filename=msg_data[8],
             file_length=msg_data[9],
         )
+        _attach_context(conn, [message])
 
         return message.to_dict()
 
