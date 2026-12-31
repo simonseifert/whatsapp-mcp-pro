@@ -82,7 +82,19 @@ DAY = 24 * 60
         ([{"ago": 9, "id": "a"}, {"ago": 5, "id": "a", "react": "", "by": fx.ME}], True),
         ([{"ago": 9, "id": "a"}, {"ago": 5, "id": "a", "react": "👍", "by": P}], True),
         # The bridge's own copy of a vote or reaction is no message.
-        ([{"ago": 9}, {"ago": 5, "mine": True, "content": "[Reaction: 👍]"}], False),
+        (
+            [{"ago": 9}, {"ago": 5, "mine": True, "content": "[Reaction: 👍]"}],
+            True,
+        ),  # taken back: only the copy is left
+        (
+            [
+                {"ago": 9, "id": "a"},
+                {"ago": 5, "mine": True, "content": "[Reaction: 👍]"},
+                {"ago": 5, "id": "a", "react": "👍", "by": fx.ME},
+            ],
+            False,
+        ),
+        ([{"ago": 9}, {"ago": 5, "mine": True, "content": "[Poll Vote: Friday]"}], False),  # a vote is an answer
         ([{"ago": 9, "mine": True}, {"ago": 5, "content": "[Reaction: 👍]"}], False),
     ],
 )

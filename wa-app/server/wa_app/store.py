@@ -686,17 +686,21 @@ def _no_reply_marks(appconn: sqlite3.Connection) -> dict[str, float]:
 def _last_answer(conn: sqlite3.Connection, forms: list[str], store_dir: Path | None) -> float:
     """When I last wrote or reacted in the chat (unix); 0 when never."""
     marks = _marks(forms)
+    # The bridge also keeps every reaction as a message row, and that row stays when the reaction is taken back: with
+    # the reactions table there, only the table says what still stands.
+    has_reactions = _table_exists(conn, "message_reactions")
+    skip = f" AND NOT {is_reaction()}" if has_reactions else ""
     written = [
         stamp.timestamp()
         for (raw,) in conn.execute(  # as in _last_message: the raw order is nearly right, the exact one is decided here
-            f"SELECT timestamp FROM messages WHERE chat_jid IN ({marks}) AND is_from_me = 1"
+            f"SELECT timestamp FROM messages WHERE chat_jid IN ({marks}) AND is_from_me = 1{skip}"
             " ORDER BY timestamp DESC LIMIT 20",
             forms,
         )
         if (stamp := parse_ts(raw))
     ]
     reacted: list[float] = []
-    if _table_exists(conn, "message_reactions"):
+    if has_reactions:
         rows = conn.execute(
             f"SELECT sender, MAX(julianday(reacted_at)) FROM message_reactions"
             f" WHERE chat_jid IN ({marks}) AND emoji <> '' GROUP BY sender",
