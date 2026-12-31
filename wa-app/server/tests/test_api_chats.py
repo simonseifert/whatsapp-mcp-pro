@@ -19,7 +19,7 @@ def test_chats_json_shape(logged_in: TestClient) -> None:
     assert first["jid"] == fx.FAMILY
     assert set(first) == {
         "jid", "name", "kind", "avatar_url", "last_message", "unread", "marked_unread", "pinned", "muted",
-        "archived", "community_name",
+        "archived", "community_name", "waiting",
     }  # fmt: skip
     assert set(first["last_message"]) == {
         "id", "sender_name", "from_me", "preview", "media_type", "deleted", "timestamp_iso", "ticks", "reaction",

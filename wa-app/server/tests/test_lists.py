@@ -131,7 +131,9 @@ def test_chip_order(logged_in: TestClient) -> None:
     b = logged_in.post("/api/lists", json={"name": "Family"}).json()["id"]
     logged_in.put(f"/api/lists/{b}", json={"position": 0})
     chips = logged_in.get("/api/chat-filters").json()["filters"]
-    assert [c["id"] for c in chips] == ["all", "unread", "favourites", "groups", "mentions", f"list:{b}", f"list:{a}"]
+    assert [c["id"] for c in chips] == [
+        "all", "unread", "waiting", "favourites", "groups", "mentions", f"list:{b}", f"list:{a}",
+    ]  # fmt: skip
     assert [c["label"] for c in chips][-2:] == ["Family", "Work"]
 
 

@@ -17,7 +17,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from . import agent_api, api, appdb, auth, config, history, live, mcp_lib, notify, search, sending
+from . import agent_api, api, appdb, auth, config, history, live, mcp_lib, notify, reminders, search, sending
 from .ai.drafts import DraftWorker
 from .auth import AuthMiddleware
 from .config import Settings
@@ -90,6 +90,7 @@ def create_app(settings: Settings, dist: Path = DIST) -> Starlette:
     poller.on_events.append(worker.on_events)
     notifier = notify.Notifier(settings, conn, hub)
     poller.on_events.append(notifier.on_events)
+    reminder = reminders.Reminders(settings, conn, hub)
     indexer = search.Indexer(settings, conn)
     poller.on_events.append(indexer.on_events)
     backfill = history.BackfillQueue(mcp_lib.start_history_backfill, mcp_lib.history_backfill_status)
@@ -102,6 +103,8 @@ def create_app(settings: Settings, dist: Path = DIST) -> Starlette:
         draft_task.add_done_callback(_log_worker_end)
         backfill_task = asyncio.create_task(queue.run(), name="history backfill queue")
         backfill_task.add_done_callback(_log_worker_end)
+        reminder_task = asyncio.create_task(reminder.run(), name="reminders")
+        reminder_task.add_done_callback(_log_worker_end)
         index_task = asyncio.create_task(_index_backfill(indexer), name="search backfill")
         index_task.add_done_callback(_log_worker_end)
         try:
@@ -112,6 +115,9 @@ def create_app(settings: Settings, dist: Path = DIST) -> Starlette:
             backfill_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await backfill_task
+            reminder_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await reminder_task
             index_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await index_task

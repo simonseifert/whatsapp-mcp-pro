@@ -5,7 +5,7 @@ import importlib.metadata
 import re
 import sqlite3
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -25,6 +25,7 @@ from . import (
     media,
     push,
     quick_replies,
+    reminders,
     search,
     sending,
     store,
@@ -244,6 +245,61 @@ def routes(
     async def chat_filters(request: Request) -> Response:
         with appdb.db_lock:
             return JSONResponse({"filters": lists.chips(conn)})
+
+    async def chat_no_reply(request: Request) -> Response:
+        """Takes the chat out of the reply filter until something newer arrives. Local only."""
+
+        def work(ro: sqlite3.Connection) -> store.ChatSummary | None | Response:
+            with appdb.db_lock:
+                chat = store.get_chat(ro, conn, request.path_params["jid"])
+                if chat is not None:
+                    reminders.mark_no_reply(conn, chat)
+                    chat = replace(chat, waiting=False)
+            return chat
+
+        chat = await run_in_threadpool(with_store, work)
+        if isinstance(chat, Response):
+            return chat
+        if chat is None:
+            return _error(404, "Chat not found")
+        live.current_hub().publish("chat", {"chat": asdict(chat)})
+        return JSONResponse({"ok": True})
+
+    async def reminders_index(request: Request) -> Response:
+        body = await body_of(request) if request.method == "POST" else None
+
+        def work(ro: sqlite3.Connection) -> Response:
+            with appdb.db_lock:
+                if request.method == "GET":
+                    return JSONResponse(
+                        {
+                            "reminders": reminders.list_all(ro, conn, time.time()),
+                            "push": push.reaches_a_device(settings, conn),
+                        }
+                    )
+                fields = body if isinstance(body, dict) else {}
+                made = reminders.create(
+                    ro, conn, fields.get("chat_jid"), fields.get("message_id"), fields.get("due_at"), time.time()
+                )
+            return JSONResponse(made)
+
+        try:
+            response = await run_in_threadpool(with_store, work)
+        except reminders.ReminderError as exc:
+            return _error(exc.status, exc.message)
+        if request.method == "POST" and response.status_code == 200:
+            live.current_hub().publish("reminder", {})
+        return response
+
+    async def reminder_item(request: Request) -> Response:
+        raw = request.path_params["id"]
+        try:
+            with appdb.db_lock:
+                reminders.delete(conn, int(raw) if raw.isascii() and raw.isdigit() and len(raw) < 16 else -1)
+        except reminders.ReminderError as exc:
+            return _error(exc.status, exc.message)
+        live.current_hub().publish("reminder", {})
+        return JSONResponse({"ok": True})
 
     async def lists_index(request: Request) -> Response:
         if request.method == "GET":
@@ -1056,6 +1112,8 @@ def routes(
         Route("/api/lists", lists_index, methods=["GET", "POST"]),
         Route("/api/lists/{id}/chats", list_chats, methods=["PUT"]),
         Route("/api/lists/{id}", list_item, methods=["PUT", "DELETE"]),
+        Route("/api/reminders", reminders_index, methods=["GET", "POST"]),
+        Route("/api/reminders/{id}", reminder_item, methods=["DELETE"]),
         Route("/api/quick-replies", quick_replies_index, methods=["GET", "POST"]),
         Route("/api/quick-replies/{shortcut}/use", quick_reply_use, methods=["POST"]),
         Route("/api/quick-replies/{shortcut}", quick_reply_item, methods=["PUT", "DELETE"]),
@@ -1066,6 +1124,7 @@ def routes(
         Route("/api/chats/{jid}/history", chat_history, methods=["POST"]),
         Route("/api/chats/{jid}", chat_detail, methods=["GET"]),
         Route("/api/chats/{jid}/info", chat_info, methods=["GET"]),
+        Route("/api/chats/{jid}/no-reply", chat_no_reply, methods=["POST"]),
         Route("/api/chats/{jid}/read", chat_read, methods=["POST"]),
         Route("/api/chats/{jid}/send", chat_send, methods=["POST"]),
         Route("/api/chats/{jid}/media", chat_media, methods=["POST"]),

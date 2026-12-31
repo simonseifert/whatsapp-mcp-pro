@@ -25,12 +25,27 @@ export type ChatSummary = {
   muted: boolean
   archived: boolean
   community_name: string | null
+  /** Waits for my answer. Only known in the "To reply" filter and for a chat opened on its own; elsewhere false. */
+  waiting?: boolean
 }
 
 /** One chip above the chat list: a built-in filter or `list:<id>` for a custom list. The server decides the set and order. */
 export type FilterChip = { id: string; label: string }
 /** A custom chat list. `member` is only present when the request named a chat. */
 export type ChatList = { id: number; name: string; position: number; count: number; member?: boolean }
+
+/** `about` is one line of the message it is on; null for a chat reminder or a message that is gone. Times in unix seconds. */
+export type Reminder = {
+  id: number
+  chat_jid: string
+  chat_name: string
+  message_id: string | null
+  about: string | null
+  due_at: number
+  due: boolean
+}
+/** `push`: a notification can reach at least one device. */
+export type RemindersResponse = { reminders: Reminder[]; push: boolean }
 
 export type QuickReply = { shortcut: string; text: string; used: number }
 
@@ -215,6 +230,7 @@ export type LiveEvent =
   | { name: 'reaction'; data: { chat_jid: string; message_id: string } }
   | { name: 'chat'; data: { chat: ChatSummary } }
   | { name: 'draft'; data: { chat_jid: string; draft: DraftView | null } }
+  | { name: 'reminder'; data: Record<string, never> }
   | { name: 'resync'; data: Record<string, never> }
 
 export type SummaryPoint = { text: string; message_id: string | null; for_me: boolean }

@@ -25,6 +25,8 @@ The bridge dropped every message it found no text or media in, without a trace. 
 
 ### Added
 
+- wa-app: **To reply** filter for the chats waiting for my answer, with "No reply needed" to take one out.
+- wa-app: **Remind me** on a chat or a message, with a notification when it is due and a list above the chats.
 - wa-app: Settings has a colour for my own messages (blue, grey, amber, brown) and a chat background (waves, dots, glow,
   plain), kept per device. Blue and waves are the default; before, it was brown and plain.
 - wa-app: the app icon is now the dark mark on an amber tile, centred. Safari in dark mode put a white frame around the

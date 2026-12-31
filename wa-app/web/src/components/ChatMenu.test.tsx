@@ -28,6 +28,16 @@ describe('ChatMenu lists', () => {
   })
 })
 
+describe('ChatMenu reply and reminders', () => {
+  it('offers "No reply needed" only when the chat waits for me', () => {
+    const { rerender } = render(<ChatMenu onRemind={() => {}} onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Remind me' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'No reply needed' })).toBeNull()
+    rerender(<ChatMenu onNoReply={() => {}} onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: 'No reply needed' })).toBeTruthy()
+  })
+})
+
 describe('ChatMenu chat actions', () => {
   const state = { pinned: false, muted: false, archived: false, marked_unread: false }
 

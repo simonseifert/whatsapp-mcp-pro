@@ -11,7 +11,7 @@ const MUTE_CHOICES = [
   { label: 'Always', value: 'forever' },
 ] as const
 
-/** The chat menu (header kebab, or a long press on a list row): pin, mute, archive, mark unread, and in a chat search, lists and AI drafts. */
+/** The chat menu (header kebab, or a long press on a list row): remind, pin, mute, archive, mark unread, and in a chat search, lists and AI drafts. */
 export function ChatMenu({
   state,
   onChange,
@@ -21,6 +21,8 @@ export function ChatMenu({
   onSearch,
   onLists,
   onPoll,
+  onRemind,
+  onNoReply,
   onClose,
 }: {
   state?: ChatMenuState
@@ -31,6 +33,9 @@ export function ChatMenu({
   onSearch?: () => void
   onLists?: () => void
   onPoll?: () => void
+  onRemind?: () => void
+  /** Only for a chat that waits for my answer. */
+  onNoReply?: () => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDivElement>(null)
@@ -55,6 +60,12 @@ export function ChatMenu({
           </>
         ) : (
           <>
+            {onNoReply && (
+              <button className="menu-item" type="button" onClick={onNoReply}>
+                <Icon name="check" size={20} />
+                No reply needed
+              </button>
+            )}
             {onInfo && (
               <button className="menu-item" type="button" onClick={onInfo}>
                 <Icon name="person" size={20} />
@@ -71,6 +82,12 @@ export function ChatMenu({
               <button className="menu-item" type="button" onClick={onAi}>
                 <Icon name="sparkle" size={20} />
                 AI drafts
+              </button>
+            )}
+            {onRemind && (
+              <button className="menu-item" type="button" onClick={onRemind}>
+                <Icon name="bell" size={20} />
+                Remind me
               </button>
             )}
             {onSearch && (

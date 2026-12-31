@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { apiFetch, editMessage, revokeMessage, starMessage, votePoll } from '../api'
+import { apiFetch, editMessage, markNoReply, revokeMessage, starMessage, votePoll } from '../api'
 import { setOpenChat } from '../live'
 import type { ChatDetail, DraftView, MessageView, QuoteView } from '../api-types'
 import { Avatar } from '../components/Avatar'
@@ -11,6 +11,7 @@ import { ChatMenu } from '../components/ChatMenu'
 import { SummarySheet } from '../components/SummarySheet'
 import { PollSheet } from '../components/PollSheet'
 import { ListSheet } from '../components/ListSheet'
+import { ReminderSheet } from '../components/ReminderSheet'
 import { ChatAiSheet } from '../components/ChatAiSheet'
 import { ChatSearchBar } from '../components/ChatSearchBar'
 import { AttachSheet } from '../components/AttachSheet'
@@ -141,6 +142,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
   const [menuOpen, setMenuOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [listsOpen, setListsOpen] = useState(false)
+  const [reminding, setReminding] = useState<{ message?: string } | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const [pollOpen, setPollOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
@@ -526,6 +528,18 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
             setMenuOpen(false)
             setSearching(true)
           }}
+          onRemind={() => {
+            setMenuOpen(false)
+            setReminding({})
+          }}
+          onNoReply={
+            chat?.waiting
+              ? () => {
+                  setMenuOpen(false)
+                  markNoReply(chatJid).catch(() => setActionError("Couldn't mark the chat"))
+                }
+              : undefined
+          }
           onPoll={() => {
             setMenuOpen(false)
             setPollOpen(true)
@@ -566,6 +580,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
           }}
         />
       )}
+      {reminding && <ReminderSheet jid={chatJid} messageId={reminding.message} onClose={() => setReminding(null)} />}
       {listsOpen && <ListSheet jid={chatJid} onClose={() => setListsOpen(false)} />}
       {aiOpen && <ChatAiSheet jid={chatJid} onClose={() => setAiOpen(false)} />}
       {menuMessage && (
@@ -604,6 +619,10 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
             setMenuId(null)
             const { id, text } = menuMessage
             setTranslating((was) => ({ ...was, [id]: was[id] === text ? '' : (text ?? '') }))
+          }}
+          onRemind={() => {
+            setMenuId(null)
+            setReminding({ message: menuMessage.id })
           }}
           onForward={() => {
             setMenuId(null)

@@ -217,6 +217,14 @@ Chat menu → **Catch me up** sums up the unread messages, the last 50 or the la
 
 Long press a message (or its ⋮ button on a computer) → **Translate**. The translation appears under the text; pick another language there and it is remembered on that device. Like the summary it runs only when you tap it, uses the chat's AI, keeps a "Local only" chat away from cloud ones, and is not stored or sent. For a voice message tap **Show text** first, then **Translate**; only the text goes to the AI, not the audio.
 
+## To reply and reminders
+
+**To reply** (a filter above the chats) lists who is waiting for you: a person whose message came last, or a group where somebody mentioned you or replied to you since you last wrote there. Reacting counts as an answer. Calls, `@all`, archived chats and anything older than 30 days are left out. Nothing to answer? Press and hold the chat (right click on a computer) → **No reply needed**; it comes back with the next message.
+
+**Remind me** is in a chat's menu and in a message's menu. Pick a ready time or your own; when it is due you get a notification that opens the chat at that message. Reminders sit in a row above your chats and a due one stays there until you tick it off, so a missed notification loses nothing. They are checked every 15 seconds while the server runs; one that came due while it was off fires at the next start.
+
+Both stay on your server: nothing is sent to WhatsApp and nobody else can see them.
+
 ## History and draft context
 
 Drafts are only as good as the messages wa-app has stored. **Settings → History** shows what it has:

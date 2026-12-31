@@ -76,18 +76,26 @@ def _status(exc: Exception) -> int | None:
     return status if isinstance(status, int) else None
 
 
-def send(settings: Settings, appconn: sqlite3.Connection, payload: dict) -> int:
+def _live(appconn: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """Subscriptions of a session that is still alive: a logged-out device must not keep getting messages."""
+    return appconn.execute(
+        "SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p"
+        " JOIN sessions s ON s.token_hash = p.session_hash WHERE s.expires_at > ?",
+        (time.time(),),
+    ).fetchall()
+
+
+def reaches_a_device(settings: Settings, appconn: sqlite3.Connection) -> bool:
+    return bool(settings.push_subject) and bool(_live(appconn))
+
+
+def send(settings: Settings, appconn: sqlite3.Connection, payload: dict, ttl: int = 3600) -> int:
     """Push `payload` to every subscription (blocking: call from a thread). Returns how many accepted."""
     if not settings.push_subject:
         return 0
     key_path, _ = vapid_keys(settings)
     with appdb.db_lock:
-        # Only subscriptions of a session that is still alive: a logged-out device must not keep getting messages.
-        subs = appconn.execute(
-            "SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p"
-            " JOIN sessions s ON s.token_hash = p.session_hash WHERE s.expires_at > ?",
-            (time.time(),),
-        ).fetchall()
+        subs = _live(appconn)
     data = json.dumps(payload)
     accepted = 0
     for endpoint, p256dh, auth in subs:
@@ -97,7 +105,7 @@ def send(settings: Settings, appconn: sqlite3.Connection, payload: dict) -> int:
                 data=data,
                 vapid_private_key=key_path,
                 vapid_claims={"sub": settings.push_subject},
-                ttl=3600,
+                ttl=ttl,
                 timeout=PUSH_TIMEOUT,
                 headers={"Urgency": "high"},
             )

@@ -53,6 +53,12 @@ CREATE TABLE IF NOT EXISTS list_chats (
 CREATE TABLE IF NOT EXISTS quick_replies (
     shortcut TEXT PRIMARY KEY, text TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY, chat_jid TEXT NOT NULL, message_id TEXT, due_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL, fired_at INTEGER
+);
+-- "No reply needed": the chat's last message time (unix) when it was marked.
+CREATE TABLE IF NOT EXISTS no_reply (chat_jid TEXT PRIMARY KEY, at REAL NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS msg_fts USING fts5(
     body, chat_jid UNINDEXED, message_id UNINDEXED, ts UNINDEXED, tokenize="unicode61 remove_diacritics 2"
 );

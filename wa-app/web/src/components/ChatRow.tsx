@@ -1,11 +1,13 @@
 import { memo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { ChatSummary } from '../api-types'
+import { markNoReply } from '../api'
 import { formatListTime } from '../format'
 import { useChatState } from '../useChatState'
 import { Avatar } from './Avatar'
 import { ChatMenu } from './ChatMenu'
 import { Icon } from './Icon'
+import { ReminderSheet } from './ReminderSheet'
 import { Ticks } from './Ticks'
 
 const GROUP_KINDS = ['group', 'community_group', 'announcement']
@@ -31,6 +33,8 @@ type Props = {
 export const ChatRow = memo(function ChatRow({ chat: listed, now, open = false }: Props) {
   const { chat, error, change, dismissError } = useChatState(listed)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [reminding, setReminding] = useState(false)
+  const [markFailed, setMarkFailed] = useState(false)
   const press = useRef<{ timer: number; x: number; y: number } | null>(null)
   const pressed = useRef(false) // a long press just opened the menu: the click that follows must not open the chat
   const cancelPress = () => {
@@ -115,8 +119,29 @@ export const ChatRow = memo(function ChatRow({ chat: listed, now, open = false }
           </button>
         </p>
       )}
+      {markFailed && (
+        <p className="row-error" role="alert">
+          Couldn&apos;t mark the chat.{' '}
+          <button className="button-text" type="button" onClick={() => setMarkFailed(false)}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {reminding && <ReminderSheet jid={chat.jid} onClose={() => setReminding(false)} />}
       {menuOpen && (
         <ChatMenu
+          onRemind={() => {
+            setMenuOpen(false)
+            setReminding(true)
+          }}
+          onNoReply={
+            chat.waiting
+              ? () => {
+                  setMenuOpen(false)
+                  markNoReply(chat.jid).catch(() => setMarkFailed(true)) // the list refetches on the live event
+                }
+              : undefined
+          }
           state={chat}
           onChange={(patch) => {
             setMenuOpen(false)
