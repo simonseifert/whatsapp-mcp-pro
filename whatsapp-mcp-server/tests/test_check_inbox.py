@@ -13,6 +13,7 @@ import logging
 import shutil
 import sqlite3
 import threading
+from contextlib import closing
 
 import pytest
 
@@ -68,6 +69,18 @@ def test_peek_does_not_advance(inbox):
 
     assert main.check_inbox(mark_seen=False)["count"] == 2
     assert main.check_inbox()["count"] == 2
+
+
+def test_a_reply_says_what_it_answers(inbox):
+    main, db, _ = inbox
+    main.check_inbox()
+    _add(db, 2)
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE messages SET quoted_message_id = ? WHERE id = ?", (f"{CHAT}-0", f"{CHAT}-1"))
+
+    first, second = main.check_inbox()["messages"]
+    assert "quoted_message_id" not in first
+    assert second["quoted_message_id"] == f"{CHAT}-0"
 
 
 def test_rejects_a_non_positive_limit(inbox):
