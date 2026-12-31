@@ -803,6 +803,13 @@ func (c *Client) MarkDisconnected() {
 	}
 }
 
+// SocketLost reports that the last thing the bridge heard was "connected" while
+// there is no socket.
+func (c *Client) SocketLost() bool {
+	_, connectedAt, disconnectedAt, _ := c.ConnectionState()
+	return !connectedAt.IsZero() && disconnectedAt.IsZero() && !c.IsConnected()
+}
+
 // ForceReconnect drops the current socket and lets whatsmeow's auto-reconnect
 // bring it back. It deliberately avoids Disconnect()+Connect(): Disconnect
 // marks the drop as expected, which cancels auto-reconnect, so a single failed

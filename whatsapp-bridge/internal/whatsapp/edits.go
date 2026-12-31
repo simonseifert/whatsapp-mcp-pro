@@ -136,7 +136,7 @@ func (c *Client) historyChats(raw string, jid types.JID) []string {
 // also be stored as a message of its own.
 func (c *Client) handleHistoryNonMessage(store *database.MessageStore, chatJID string, jid types.JID, wmi *waWeb.WebMessageInfo) bool {
 	evt := unwrapHistory(wmi)
-	sender, isFromMe := c.historyMessageSender(jid, wmi.GetKey())
+	sender, isFromMe := c.historyMessageSender(jid, wmi)
 	if ch := historyChange(wmi, evt); ch.Kind != changeNone {
 		actor := database.Actor{JID: sender, IsMe: isFromMe}
 		// A revoke stub is the phone's own record of a revoke the server

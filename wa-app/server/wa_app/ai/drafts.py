@@ -187,9 +187,15 @@ def _settle(
 # --- the worker ---------------------------------------------------------------------------------------------------
 
 
+# The bridge's stand-ins for messages it cannot read: there is nothing to answer.
+_UNREADABLE = ("[Unsupported message: ", "[View once message: ")
+
+
 def _triggers_draft(message: store.MessageView) -> bool:
     """Automatic drafts answer text, voice notes and media that has a caption; nothing else."""
     if message.poll or message.contact_cards:
+        return False
+    if (message.text or "").startswith(_UNREADABLE):
         return False
     if message.media:
         if message.media.type in ("audio", "ptt"):

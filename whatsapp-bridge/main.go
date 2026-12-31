@@ -144,6 +144,12 @@ func main() {
 			// Process regular messages with webhook support
 			client.HandleMessage(messageStore, webhookManager, v)
 
+		case *events.UndecryptableMessage:
+			client.HandleUndecryptable(messageStore, webhookManager, v)
+
+		case *events.ScheduledMessageReveal:
+			client.HandleScheduledReveal(messageStore, webhookManager, v)
+
 		case *events.GroupInfo:
 			if v.Name != nil && v.Name.Name != "" {
 				if err := messageStore.RenameChat(v.JID.String(), v.Name.Name); err != nil {
@@ -298,7 +304,19 @@ func main() {
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
+		lost := 0
 		for range ticker.C {
+			// whatsmeow can report Connected for a socket that closed meanwhile.
+			// That clears the disconnect time below, so nothing would notice.
+			// Two checks in a row, to leave a normal reconnect alone.
+			if client.SocketLost() {
+				if lost++; lost >= 2 {
+					lost = 0
+					client.ForceReconnect("marked connected without a socket")
+				}
+			} else {
+				lost = 0
+			}
 			_, _, discAt, _ := client.ConnectionState()
 			if !discAt.IsZero() && time.Since(discAt) > 3*time.Minute {
 				logger.Errorf("WATCHDOG: disconnected for %v, exiting to force container restart", time.Since(discAt).Round(time.Second))

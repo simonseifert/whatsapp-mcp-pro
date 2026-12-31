@@ -21,8 +21,9 @@ import (
 	"whatsapp-bridge/internal/mediastore"
 
 	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	waWeb "go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -160,6 +161,14 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 	// needs the full JID.
 	senderUser := msg.Info.Sender.User
 
+	if isScheduledEnvelope(msg.Message) {
+		c.holdScheduled(messageStore, webhookManager, msg)
+		return
+	}
+	if c.cancelScheduled(messageStore, msg, sender) {
+		return
+	}
+
 	// Edits and revokes change an earlier message instead of adding one. Handled
 	// before StoreChat so they don't count as new activity in the chat.
 	if ch := classifyChange(msg); ch.Kind != changeNone &&
@@ -237,9 +246,15 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 	// Extract media info
 	mediaType, filename, url, directPath, mediaKey, fileSHA256, fileEncSHA256, fileLength := ExtractMediaInfo(msg.Message)
 
-	// Skip if there's no content and no media
+	// Nothing readable: show that something came, unless it is a kind nobody sees.
 	if content == "" && mediaType == "" {
-		return
+		if content = c.placeholderFor(msg.Info.Chat, msg.Info.ID, msg.Message); content == "" {
+			return
+		}
+		// The webhook reads the text from the message.
+		shown := *msg
+		shown.Message = &waE2E.Message{Conversation: &content}
+		msg = &shown
 	}
 
 	// Get sender name (PushName from WhatsApp)
@@ -376,27 +391,40 @@ func (c *Client) HandleHistorySync(messageStore *database.MessageStore, historyS
 					}
 				}
 
-				// Extract text content
-				var content string
-				if msg.Message.Message != nil {
-					content = ExtractTextContent(msg.Message.Message)
+				// Live messages arrive without their envelopes (disappearing
+				// chat, view once, document with a caption); history does not.
+				var body *waE2E.Message
+				viewOnce := false
+				if evt := unwrapHistory(msg.Message); evt != nil {
+					body, viewOnce = evt.Message, evt.IsViewOnce
 				}
+
+				sender, isFromMe := c.historyMessageSender(jid, msg.Message)
+
+				if isScheduledEnvelope(body) {
+					c.holdHistoryScheduled(messageStore, jid, sender, isFromMe, msg.Message, body)
+					continue
+				}
+
+				// Extract text content
+				content := ExtractTextContent(body)
 
 				// Extract media info
 				var mediaType, filename, url, directPath string
 				var mediaKey, fileSHA256, fileEncSHA256 []byte
 				var fileLength uint64
 
-				if msg.Message.Message != nil {
-					mediaType, filename, url, directPath, mediaKey, fileSHA256, fileEncSHA256, fileLength = ExtractMediaInfo(msg.Message.Message)
+				mediaType, filename, url, directPath, mediaKey, fileSHA256, fileEncSHA256, fileLength = ExtractMediaInfo(body)
+				if viewOnce && len(mediaKey) == 0 {
+					// The phone keeps the key, so there is no picture to show.
+					content, mediaType, filename, url, directPath = viewOnceText, "", "", "", ""
 				}
 
-				// Skip messages with no content and no media
 				if content == "" && mediaType == "" {
-					continue
+					if content = c.placeholderFor(jid, msg.Message.GetKey().GetID(), body); content == "" {
+						continue
+					}
 				}
-
-				sender, isFromMe := c.historyMessageSender(jid, msg.Message.Key)
 
 				// Store message
 				msgID := ""
@@ -435,8 +463,8 @@ func (c *Client) HandleHistorySync(messageStore *database.MessageStore, historyS
 					c.logger.Warnf("Failed to store history message: %v", err)
 				} else {
 					syncedCount++
-					c.storePoll(messageStore, msgID, chatJID, msg.Message.Message)
-					c.storeReplyContext(messageStore, msgID, chatJID, ExtractReplyContext(msg.Message.Message))
+					c.storePoll(messageStore, msgID, chatJID, body)
+					c.storeReplyContext(messageStore, msgID, chatJID, ExtractReplyContext(body))
 					// Log successful message storage
 					if mediaType != "" {
 						c.logger.Debugf("Stored message: [%s] %s -> %s: [%s: %s] %s",
@@ -471,17 +499,25 @@ func latestHistoryMessageTime(messages []*waHistorySync.HistorySyncMsg) (time.Ti
 	return latest, !latest.IsZero()
 }
 
-func (c *Client) historyMessageSender(chat types.JID, key *waCommon.MessageKey) (string, bool) {
+// historyMessageSender reads who sent a history message. In a group the sender
+// is in the key or, in newer history syncs, only next to it; without either the
+// group itself would be stored as the sender.
+func (c *Client) historyMessageSender(chat types.JID, wmi *waWeb.WebMessageInfo) (string, bool) {
+	key := wmi.GetKey()
 	isFromMe := false
 	if key != nil && key.FromMe != nil {
 		isFromMe = *key.FromMe
 	}
-	if !isFromMe && key != nil && key.Participant != nil && *key.Participant != "" {
+	participant := key.GetParticipant()
+	if participant == "" {
+		participant = wmi.GetParticipant()
+	}
+	if !isFromMe && participant != "" {
 		// Participants can carry a device suffix; the sender column never does.
-		if p, err := types.ParseJID(*key.Participant); err == nil && p.User != "" {
+		if p, err := types.ParseJID(participant); err == nil && p.User != "" {
 			return StoredSender(p), false
 		}
-		return *key.Participant, false
+		return participant, false
 	}
 	if isFromMe && c.Client != nil && c.Store != nil && c.Store.ID != nil {
 		return c.Store.ID.ToNonAD().String(), true

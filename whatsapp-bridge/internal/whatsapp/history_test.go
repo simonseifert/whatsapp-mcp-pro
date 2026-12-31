@@ -40,7 +40,7 @@ func TestHistoryMessageSenderUsesFullOwnJID(t *testing.T) {
 	}
 	chat := types.JID{User: "222", Server: "s.whatsapp.net"}
 
-	sender, fromMe := client.historyMessageSender(chat, &waCommon.MessageKey{FromMe: proto.Bool(true)})
+	sender, fromMe := client.historyMessageSender(chat, &waWeb.WebMessageInfo{Key: &waCommon.MessageKey{FromMe: proto.Bool(true)}})
 	if !fromMe {
 		t.Fatal("fromMe = false, want true")
 	}
@@ -53,10 +53,10 @@ func TestHistoryMessageSenderPrefersParticipant(t *testing.T) {
 	client := &Client{}
 	chat := types.JID{User: "12345", Server: "g.us"}
 
-	sender, fromMe := client.historyMessageSender(chat, &waCommon.MessageKey{
+	sender, fromMe := client.historyMessageSender(chat, &waWeb.WebMessageInfo{Key: &waCommon.MessageKey{
 		FromMe:      proto.Bool(false),
 		Participant: proto.String("333@s.whatsapp.net"),
-	})
+	}})
 	if fromMe {
 		t.Fatal("fromMe = true, want false")
 	}
