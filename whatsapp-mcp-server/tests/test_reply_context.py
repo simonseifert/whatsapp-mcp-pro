@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -19,7 +20,7 @@ STAMP = "2026-10-20 10:0{}:00+02:00"
 def add(db: str, msg_id: str, minute: int, chat: str = CHAT, **cols) -> None:
     row = {"id": msg_id, "chat_jid": chat, "sender": CHAT, "content": msg_id, "is_from_me": 0, **cols}
     row["timestamp"] = STAMP.format(minute)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         names = ", ".join(row)
         conn.execute(f"INSERT INTO messages ({names}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
 
@@ -28,7 +29,7 @@ def add(db: str, msg_id: str, minute: int, chat: str = CHAT, **cols) -> None:
 def db(temp_messages_db, monkeypatch):
     import whatsapp
 
-    with sqlite3.connect(temp_messages_db) as conn:
+    with closing(sqlite3.connect(temp_messages_db)) as conn, conn:
         conn.execute("DELETE FROM messages")
         conn.execute("ALTER TABLE messages ADD COLUMN quoted_text_preview TEXT")
         conn.execute("ALTER TABLE messages ADD COLUMN deleted_at TIMESTAMP")
@@ -93,7 +94,7 @@ def test_a_quote_of_a_message_not_stored_is_only_a_claim(db) -> None:
 
 
 def test_the_same_id_in_two_other_chats_proves_nothing(db) -> None:
-    with sqlite3.connect(db) as conn:  # the real table's key is (id, chat_jid)
+    with closing(sqlite3.connect(db)) as conn, conn:  # the real table's key is (id, chat_jid)
         conn.execute("ALTER TABLE messages RENAME TO old")
         conn.execute("CREATE TABLE messages AS SELECT * FROM old")
     add(db, "q", 1, chat=GROUP, is_from_me=1)

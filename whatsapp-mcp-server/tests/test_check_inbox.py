@@ -13,6 +13,7 @@ import logging
 import shutil
 import sqlite3
 import threading
+from contextlib import closing
 
 import pytest
 
@@ -74,7 +75,7 @@ def test_a_reply_says_what_it_answers(inbox):
     main, db, _ = inbox
     main.check_inbox()
     _add(db, 2)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("UPDATE messages SET quoted_message_id = ? WHERE id = ?", (f"{CHAT}-0", f"{CHAT}-1"))
 
     first, second = main.check_inbox()["messages"]
