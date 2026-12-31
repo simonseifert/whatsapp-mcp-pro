@@ -20,7 +20,7 @@ func isScheduledEnvelope(msg *waE2E.Message) bool {
 
 // holdScheduled keeps a scheduled message until its key arrives, or stores it
 // at once when the key is already here. Nothing shows before it is due.
-func (c *Client) holdScheduled(store *database.MessageStore, webhookManager interface{}, msg *events.Message) {
+func (c *Client) holdScheduled(store *database.MessageStore, webhookManager interface{}, msg *events.Message, fromHistory bool) {
 	env := msg.Message.GetConditionalRevealMessage()
 	if env.GetRevealKeyID() == "" {
 		c.logger.Warnf("Scheduled message %s names no key", msg.Info.ID)
@@ -32,14 +32,15 @@ func (c *Client) holdScheduled(store *database.MessageStore, webhookManager inte
 		return
 	}
 	m := database.ScheduledMessage{
-		ChatJID:   msg.Info.Chat.ToNonAD().String(),
-		MessageID: msg.Info.ID,
-		Sender:    msg.Info.Sender.ToNonAD().String(),
-		PushName:  msg.Info.PushName,
-		IsFromMe:  msg.Info.IsFromMe,
-		KeyID:     env.GetRevealKeyID(),
-		Envelope:  raw,
-		CreatedAt: msg.Info.Timestamp,
+		ChatJID:     msg.Info.Chat.ToNonAD().String(),
+		MessageID:   msg.Info.ID,
+		Sender:      msg.Info.Sender.ToNonAD().String(),
+		PushName:    msg.Info.PushName,
+		IsFromMe:    msg.Info.IsFromMe,
+		KeyID:       env.GetRevealKeyID(),
+		Envelope:    raw,
+		CreatedAt:   msg.Info.Timestamp,
+		FromHistory: fromHistory,
 	}
 	if !msg.Info.SenderAlt.IsEmpty() {
 		m.SenderAlt = msg.Info.SenderAlt.ToNonAD().String()
@@ -82,29 +83,56 @@ func (c *Client) openScheduled(store *database.MessageStore, webhookManager inte
 		return
 	}
 	for _, m := range msgs {
-		var env waE2E.ConditionalRevealMessage
-		if err := proto.Unmarshal(m.Envelope, &env); err != nil {
-			c.logger.Warnf("Scheduled message %s is damaged: %v", m.MessageID, err)
-			continue
-		}
-		for _, k := range keys {
-			inner, err := whatsmeow.DecryptConditionalRevealMessage(&env, k.Key)
-			if err != nil {
-				c.logger.Warnf("Scheduled message %s: its key did not open it: %v", m.MessageID, err)
-				continue
-			}
-			evt, ok := scheduledEvent(m, k, inner)
-			if !ok {
-				c.logger.Warnf("Ignored scheduled message %s: it does not hold a new message", m.MessageID)
-			} else if err := c.handleMessage(store, webhookManager, evt); err != nil && !errors.Is(err, database.ErrMessageIDReuse) {
-				break // both parts stay for RetryScheduled; storing twice is harmless
-			}
-			if err := store.FinishScheduled(m, k); err != nil {
-				c.logger.Warnf("Failed to finish scheduled message %s: %v", m.MessageID, err)
-			}
-			break
+		if notify := c.openOne(store, webhookManager, m, keys); notify != nil {
+			notify()
 		}
 	}
+}
+
+// openOne stores one waiting message and forgets its encrypted copy. It returns
+// the webhook to fire, only once both are done, so a retry never fires it twice.
+//
+// A sender decides what is inside, and the retry runs outside whatsmeow's own
+// panic guard. A message that panics is dropped, or it would stop the bridge
+// again at every retry.
+func (c *Client) openOne(store *database.MessageStore, webhookManager interface{}, m database.ScheduledMessage, keys []database.ScheduledKey) (notify func()) {
+	var used database.ScheduledKey
+	defer func() {
+		if r := recover(); r != nil {
+			c.logger.Errorf("Dropped scheduled message %s: reading it panicked: %v", m.MessageID, r)
+			notify = nil
+			if err := store.FinishScheduled(m, used); err != nil {
+				c.logger.Warnf("Failed to drop scheduled message %s: %v", m.MessageID, err)
+			}
+		}
+	}()
+	if m.FromHistory {
+		webhookManager = nil // history is not news, on a retry either
+	}
+	var env waE2E.ConditionalRevealMessage
+	if err := proto.Unmarshal(m.Envelope, &env); err != nil {
+		c.logger.Warnf("Scheduled message %s is damaged: %v", m.MessageID, err)
+		return nil
+	}
+	for _, k := range keys {
+		inner, err := whatsmeow.DecryptConditionalRevealMessage(&env, k.Key)
+		if err != nil {
+			c.logger.Warnf("Scheduled message %s: its key did not open it: %v", m.MessageID, err)
+			continue
+		}
+		used = k
+		if evt, ok := scheduledEvent(m, k, inner); !ok {
+			c.logger.Warnf("Ignored scheduled message %s: it does not hold a new message", m.MessageID)
+		} else if notify, err = c.handleMessage(store, webhookManager, evt); err != nil && !errors.Is(err, database.ErrMessageIDReuse) {
+			return nil // both parts stay for RetryScheduled; storing twice is harmless
+		}
+		if err := store.FinishScheduled(m, k); err != nil {
+			c.logger.Warnf("Failed to finish scheduled message %s: %v", m.MessageID, err)
+			return nil
+		}
+		return notify
+	}
+	return nil
 }
 
 // RetryScheduled opens messages whose key is here but which could not be stored
@@ -175,5 +203,5 @@ func (c *Client) holdHistoryScheduled(store *database.MessageStore, chat types.J
 			Timestamp:     time.Unix(int64(wmi.GetMessageTimestamp()), 0),
 		},
 		Message: body,
-	})
+	}, true)
 }

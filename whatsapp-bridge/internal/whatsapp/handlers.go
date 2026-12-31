@@ -147,18 +147,21 @@ func (c *Client) NormalizeChatJID(chat types.JID) types.JID {
 
 // HandleMessage processes regular incoming messages with media support and webhook processing
 func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManager interface{}, msg *events.Message) {
-	_ = c.handleMessage(messageStore, webhookManager, msg) // already logged
+	notify, _ := c.handleMessage(messageStore, webhookManager, msg) // the error is already logged
+	if notify != nil {
+		notify()
+	}
 }
 
-// handleMessage is HandleMessage, and reports when the message row could not be
-// stored.
-func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManager interface{}, msg *events.Message) error {
+// handleMessage does all of HandleMessage except firing the webhook, which it
+// returns (nil when there is none), and reports when the row was not stored.
+func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManager interface{}, msg *events.Message) (notify func(), err error) {
 	// Message IDs are chosen by the sending client. Real ones are uppercase
 	// hex; one carrying the importer's prefix can only be an attempt to land
 	// on an imported row (the upsert would overwrite it) or to pass as one.
 	if database.IsImportedMessageID(msg.Info.ID) {
 		c.logger.Warnf("Dropping message %s in %s from %s: its ID mimics an imported row", msg.Info.ID, msg.Info.Chat, msg.Info.Sender)
-		return nil
+		return nil, nil
 	}
 	// Save message to database
 	chatJID := c.NormalizeChatJID(msg.Info.Chat).String()
@@ -168,11 +171,11 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 	senderUser := msg.Info.Sender.User
 
 	if isScheduledEnvelope(msg.Message) {
-		c.holdScheduled(messageStore, webhookManager, msg)
-		return nil
+		c.holdScheduled(messageStore, webhookManager, msg, false)
+		return nil, nil
 	}
 	if c.cancelScheduled(messageStore, msg, sender) {
-		return nil
+		return nil, nil
 	}
 
 	// Edits and revokes change an earlier message instead of adding one. Handled
@@ -180,7 +183,7 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 	if ch := classifyChange(msg); ch.Kind != changeNone &&
 		!newsletterEditOfUnstored(messageStore, msg, ch, c.chatCandidates(msg.Info.Chat)) {
 		c.handleChange(messageStore, webhookManager, msg, ch, sender)
-		return nil
+		return nil, nil
 	}
 
 	// The phone tells its companions about each call with a call-log message.
@@ -193,7 +196,7 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 		} else {
 			c.logger.Warnf("Ignored call-log message %s in %s from %s: not from an own device", msg.Info.ID, chatJID, sender)
 		}
-		return nil
+		return nil, nil
 	}
 
 	// The sender's other identities (SenderAlt, whatsmeow's LID map), so the
@@ -210,7 +213,7 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 	name := c.GetChatName(messageStore, msg.Info.Chat, chatJID, nil, senderUser)
 
 	// Update chat in database with the message timestamp (keeps last message time updated)
-	err := messageStore.StoreChat(chatJID, name, msg.Info.Timestamp)
+	err = messageStore.StoreChat(chatJID, name, msg.Info.Timestamp)
 	if err != nil {
 		c.logger.Warnf("Failed to store chat: %v", err)
 	}
@@ -255,7 +258,7 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 	// Nothing readable: show that something came, unless it is a kind nobody sees.
 	if content == "" && mediaType == "" {
 		if content = c.placeholderFor(msg.Info.Chat, msg.Info.ID, msg.Message); content == "" {
-			return nil
+			return nil, nil
 		}
 		// The webhook reads the text from the message.
 		shown := *msg
@@ -289,7 +292,6 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 		fileLength,
 	)
 
-	storeErr := err
 	if err != nil {
 		c.logger.Warnf("Failed to store message: %v", err)
 	} else {
@@ -311,17 +313,17 @@ func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManag
 		if wm, ok := webhookManager.(interface {
 			ProcessCollidingMessage(client interface{}, msg *events.Message, chatName string)
 		}); ok {
-			wm.ProcessCollidingMessage(c, msg, name)
+			notify = func() { wm.ProcessCollidingMessage(c, msg, name) }
 		}
 	} else if webhookManager != nil {
 		// Cast to webhook manager and process message
 		if wm, ok := webhookManager.(interface {
 			ProcessMessage(client interface{}, msg *events.Message, chatName string)
 		}); ok {
-			wm.ProcessMessage(c, msg, name)
+			notify = func() { wm.ProcessMessage(c, msg, name) }
 		}
 	}
-	return storeErr
+	return notify, err
 }
 
 // HandleHistorySync processes history sync events

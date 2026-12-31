@@ -151,6 +151,16 @@ func TestViewOncePlaceholder(t *testing.T) {
 	}
 }
 
+type countingSink struct{ fired int }
+
+func (s *countingSink) ProcessMessage(interface{}, *events.Message, string) { s.fired++ }
+
+// panicLogger panics where an unreadable kind is logged, standing in for a bug
+// that a crafted message sets off.
+type panicLogger struct{ waLog.Logger }
+
+func (panicLogger) Infof(string, ...interface{}) { panic("crafted message") }
+
 func seal(t *testing.T, key []byte, keyID string, inner *waE2E.Message) *waE2E.Message {
 	t.Helper()
 	plain, err := proto.Marshal(inner)
@@ -213,19 +223,54 @@ func TestScheduledMessage(t *testing.T) {
 		if _, err := db.Exec(`CREATE TRIGGER broken BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`); err != nil {
 			t.Fatal(err)
 		}
-		c.HandleScheduledReveal(store, nil, reveal(key, "r7"))
+		sink := &countingSink{}
+		c.HandleScheduledReveal(store, sink, reveal(key, "r7"))
+		c.RetryScheduled(store, sink)
 		if rows := storedRows(t, store); len(rows) != 0 {
 			t.Fatalf("rows = %v", rows)
 		}
 		if _, err := db.Exec(`DROP TRIGGER broken`); err != nil {
 			t.Fatal(err)
 		}
-		c.RetryScheduled(store, nil)
+		if sink.fired != 0 {
+			t.Fatalf("webhook fired %d times for a message that is not stored", sink.fired)
+		}
+		c.RetryScheduled(store, sink)
+		c.RetryScheduled(store, sink)
+		if sink.fired != 1 {
+			t.Fatalf("webhook fired %d times, want once", sink.fired)
+		}
 		if rows := storedRows(t, store); rows["happy birthday"] == "" {
 			t.Fatalf("rows = %v, want the message after the retry", rows)
 		}
 		if ready, _ := store.ScheduledReady(); len(ready) != 0 {
 			t.Fatalf("still waiting: %v", ready)
+		}
+	})
+	t.Run("a panic drops it instead of looping", func(t *testing.T) {
+		c, store := richClient(t)
+		c.HandleMessage(store, nil, richEvent("S8", seal(t, key, "r8", &waE2E.Message{RequestPaymentMessage: &waE2E.RequestPaymentMessage{}})))
+		c.logger = panicLogger{waLog.Noop}
+		if err := store.AddScheduledKey(database.ScheduledKey{KeyID: "r8", Key: key, ScheduledAt: time.Unix(1_790_100_000, 0)}); err != nil {
+			t.Fatal(err)
+		}
+		c.RetryScheduled(store, nil)
+		if ready, _ := store.ScheduledReady(); len(ready) != 0 {
+			t.Fatalf("would panic again: %v", ready)
+		}
+	})
+	t.Run("history fires no webhook, on a retry either", func(t *testing.T) {
+		c, store := richClient(t)
+		env := seal(t, key, "r9", hello)
+		c.holdHistoryScheduled(store, richGroup, richAna.String(), false, &waWeb.WebMessageInfo{
+			Key: &waCommon.MessageKey{ID: proto.String("S9")}, MessageTimestamp: proto.Uint64(1_790_000_000)}, env)
+		if err := store.AddScheduledKey(database.ScheduledKey{KeyID: "r9", Key: key, ScheduledAt: time.Unix(1_790_100_000, 0)}); err != nil {
+			t.Fatal(err)
+		}
+		sink := &countingSink{}
+		c.RetryScheduled(store, sink)
+		if rows := storedRows(t, store); rows["happy birthday"] == "" || sink.fired != 0 {
+			t.Fatalf("rows = %v, webhooks = %d", rows, sink.fired)
 		}
 	})
 	t.Run("cancelled", func(t *testing.T) {

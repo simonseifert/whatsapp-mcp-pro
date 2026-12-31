@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS scheduled_messages (
     key_id      TEXT NOT NULL,
     envelope    BLOB NOT NULL,
     created_at  INTEGER NOT NULL,
+    from_history BOOLEAN NOT NULL DEFAULT 0,
     PRIMARY KEY (chat_jid, message_id, sender)
 );
 CREATE INDEX IF NOT EXISTS idx_scheduled_messages_key ON scheduled_messages(key_id);

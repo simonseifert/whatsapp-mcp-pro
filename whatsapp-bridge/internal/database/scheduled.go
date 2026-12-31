@@ -20,6 +20,7 @@ func createScheduledTables(db *sql.DB) error {
 			key_id      TEXT NOT NULL,
 			envelope    BLOB NOT NULL,
 			created_at  INTEGER NOT NULL,
+			from_history BOOLEAN NOT NULL DEFAULT 0,
 			PRIMARY KEY (chat_jid, message_id, sender)
 		);
 		CREATE INDEX IF NOT EXISTS idx_scheduled_messages_key ON scheduled_messages(key_id);
@@ -45,6 +46,7 @@ type ScheduledMessage struct {
 	KeyID                                           string
 	Envelope                                        []byte
 	CreatedAt                                       time.Time
+	FromHistory                                     bool // no webhook for it
 }
 
 // ScheduledKey opens the messages scheduled under KeyID.
@@ -67,13 +69,14 @@ func (store *MessageStore) AddScheduledMessage(m ScheduledMessage) error {
 		return err
 	}
 	_, err := store.db.Exec(`
-		INSERT INTO scheduled_messages (chat_jid, message_id, sender, sender_alt, push_name, is_from_me, key_id, envelope, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO scheduled_messages (chat_jid, message_id, sender, sender_alt, push_name, is_from_me, key_id, envelope, created_at, from_history)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(chat_jid, message_id, sender) DO UPDATE SET
 			sender_alt = excluded.sender_alt, push_name = excluded.push_name, key_id = excluded.key_id,
-			envelope = excluded.envelope, created_at = excluded.created_at
+			envelope = excluded.envelope, created_at = excluded.created_at,
+			from_history = MIN(from_history, excluded.from_history)
 		WHERE excluded.created_at >= scheduled_messages.created_at`,
-		m.ChatJID, m.MessageID, m.Sender, m.SenderAlt, m.PushName, m.IsFromMe, m.KeyID, m.Envelope, m.CreatedAt.Unix())
+		m.ChatJID, m.MessageID, m.Sender, m.SenderAlt, m.PushName, m.IsFromMe, m.KeyID, m.Envelope, m.CreatedAt.Unix(), m.FromHistory)
 	return err
 }
 
@@ -90,7 +93,7 @@ func (store *MessageStore) AddScheduledKey(k ScheduledKey) error {
 
 // ScheduledByKey returns the waiting messages and the known keys under keyID.
 func (store *MessageStore) ScheduledByKey(keyID string) (msgs []ScheduledMessage, keys []ScheduledKey, err error) {
-	rows, err := store.db.Query(`SELECT chat_jid, message_id, sender, sender_alt, push_name, is_from_me, key_id, envelope, created_at
+	rows, err := store.db.Query(`SELECT chat_jid, message_id, sender, sender_alt, push_name, is_from_me, key_id, envelope, created_at, from_history
 		FROM scheduled_messages WHERE key_id = ?`, keyID)
 	if err != nil {
 		return nil, nil, err
@@ -99,7 +102,7 @@ func (store *MessageStore) ScheduledByKey(keyID string) (msgs []ScheduledMessage
 	for rows.Next() {
 		var m ScheduledMessage
 		var created int64
-		if err := rows.Scan(&m.ChatJID, &m.MessageID, &m.Sender, &m.SenderAlt, &m.PushName, &m.IsFromMe, &m.KeyID, &m.Envelope, &created); err != nil {
+		if err := rows.Scan(&m.ChatJID, &m.MessageID, &m.Sender, &m.SenderAlt, &m.PushName, &m.IsFromMe, &m.KeyID, &m.Envelope, &created, &m.FromHistory); err != nil {
 			return nil, nil, err
 		}
 		m.CreatedAt = time.Unix(created, 0)
