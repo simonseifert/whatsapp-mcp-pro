@@ -147,12 +147,18 @@ func (c *Client) NormalizeChatJID(chat types.JID) types.JID {
 
 // HandleMessage processes regular incoming messages with media support and webhook processing
 func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManager interface{}, msg *events.Message) {
+	_ = c.handleMessage(messageStore, webhookManager, msg) // already logged
+}
+
+// handleMessage is HandleMessage, and reports when the message row could not be
+// stored.
+func (c *Client) handleMessage(messageStore *database.MessageStore, webhookManager interface{}, msg *events.Message) error {
 	// Message IDs are chosen by the sending client. Real ones are uppercase
 	// hex; one carrying the importer's prefix can only be an attempt to land
 	// on an imported row (the upsert would overwrite it) or to pass as one.
 	if database.IsImportedMessageID(msg.Info.ID) {
 		c.logger.Warnf("Dropping message %s in %s from %s: its ID mimics an imported row", msg.Info.ID, msg.Info.Chat, msg.Info.Sender)
-		return
+		return nil
 	}
 	// Save message to database
 	chatJID := c.NormalizeChatJID(msg.Info.Chat).String()
@@ -163,10 +169,10 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 
 	if isScheduledEnvelope(msg.Message) {
 		c.holdScheduled(messageStore, webhookManager, msg)
-		return
+		return nil
 	}
 	if c.cancelScheduled(messageStore, msg, sender) {
-		return
+		return nil
 	}
 
 	// Edits and revokes change an earlier message instead of adding one. Handled
@@ -174,7 +180,7 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 	if ch := classifyChange(msg); ch.Kind != changeNone &&
 		!newsletterEditOfUnstored(messageStore, msg, ch, c.chatCandidates(msg.Info.Chat)) {
 		c.handleChange(messageStore, webhookManager, msg, ch, sender)
-		return
+		return nil
 	}
 
 	// The phone tells its companions about each call with a call-log message.
@@ -187,7 +193,7 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 		} else {
 			c.logger.Warnf("Ignored call-log message %s in %s from %s: not from an own device", msg.Info.ID, chatJID, sender)
 		}
-		return
+		return nil
 	}
 
 	// The sender's other identities (SenderAlt, whatsmeow's LID map), so the
@@ -249,7 +255,7 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 	// Nothing readable: show that something came, unless it is a kind nobody sees.
 	if content == "" && mediaType == "" {
 		if content = c.placeholderFor(msg.Info.Chat, msg.Info.ID, msg.Message); content == "" {
-			return
+			return nil
 		}
 		// The webhook reads the text from the message.
 		shown := *msg
@@ -283,6 +289,7 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 		fileLength,
 	)
 
+	storeErr := err
 	if err != nil {
 		c.logger.Warnf("Failed to store message: %v", err)
 	} else {
@@ -314,6 +321,7 @@ func (c *Client) HandleMessage(messageStore *database.MessageStore, webhookManag
 			wm.ProcessMessage(c, msg, name)
 		}
 	}
+	return storeErr
 }
 
 // HandleHistorySync processes history sync events

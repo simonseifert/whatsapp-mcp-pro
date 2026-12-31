@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"errors"
 	"time"
 
 	"whatsapp-bridge/internal/database"
@@ -73,6 +74,8 @@ func (c *Client) HandleScheduledReveal(store *database.MessageStore, webhookMana
 // and ID come from the message as it was delivered; the key only decrypts, and
 // the encryption is authenticated, so a wrong key opens nothing.
 func (c *Client) openScheduled(store *database.MessageStore, webhookManager interface{}, keyID string) {
+	c.scheduledMu.Lock()
+	defer c.scheduledMu.Unlock()
 	msgs, keys, err := store.ScheduledByKey(keyID)
 	if err != nil {
 		c.logger.Warnf("Failed to read scheduled messages: %v", err)
@@ -93,14 +96,26 @@ func (c *Client) openScheduled(store *database.MessageStore, webhookManager inte
 			evt, ok := scheduledEvent(m, k, inner)
 			if !ok {
 				c.logger.Warnf("Ignored scheduled message %s: it does not hold a new message", m.MessageID)
-			} else {
-				c.HandleMessage(store, webhookManager, evt)
+			} else if err := c.handleMessage(store, webhookManager, evt); err != nil && !errors.Is(err, database.ErrMessageIDReuse) {
+				break // both parts stay for RetryScheduled; storing twice is harmless
 			}
 			if err := store.FinishScheduled(m, k); err != nil {
 				c.logger.Warnf("Failed to finish scheduled message %s: %v", m.MessageID, err)
 			}
 			break
 		}
+	}
+}
+
+// RetryScheduled opens messages whose key is here but which could not be stored
+// the first time, because the database failed or the bridge stopped in between.
+func (c *Client) RetryScheduled(store *database.MessageStore, webhookManager interface{}) {
+	ids, err := store.ScheduledReady()
+	if err != nil {
+		c.logger.Warnf("Failed to read scheduled messages: %v", err)
+	}
+	for _, id := range ids {
+		c.openScheduled(store, webhookManager, id)
 	}
 }
 

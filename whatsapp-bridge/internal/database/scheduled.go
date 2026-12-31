@@ -125,6 +125,24 @@ func (store *MessageStore) ScheduledByKey(keyID string) (msgs []ScheduledMessage
 	return msgs, keys, keyRows.Err()
 }
 
+// ScheduledReady lists the key IDs that have both a waiting message and a key.
+func (store *MessageStore) ScheduledReady() ([]string, error) {
+	rows, err := store.db.Query(`SELECT DISTINCT m.key_id FROM scheduled_messages m JOIN scheduled_keys k ON k.key_id = m.key_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // FinishScheduled forgets a message that was opened, and the key that did it.
 func (store *MessageStore) FinishScheduled(m ScheduledMessage, k ScheduledKey) error {
 	if _, err := store.db.Exec(`DELETE FROM scheduled_messages WHERE chat_jid = ? AND message_id = ? AND sender = ? AND key_id = ?`,

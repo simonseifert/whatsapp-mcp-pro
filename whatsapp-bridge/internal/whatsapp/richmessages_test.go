@@ -3,6 +3,7 @@ package whatsapp
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -199,6 +200,32 @@ func TestScheduledMessage(t *testing.T) {
 		c.HandleMessage(store, nil, richEvent("S2", seal(t, key, "r2", hello)))
 		if rows := storedRows(t, store); rows["happy birthday"] == "" {
 			t.Fatalf("rows = %v", rows)
+		}
+	})
+	t.Run("kept while the database fails", func(t *testing.T) {
+		c, store := richClient(t)
+		c.HandleMessage(store, nil, richEvent("S7", seal(t, key, "r7", hello)))
+		db, err := sql.Open("sqlite3", "file:store/messages.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		if _, err := db.Exec(`CREATE TRIGGER broken BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`); err != nil {
+			t.Fatal(err)
+		}
+		c.HandleScheduledReveal(store, nil, reveal(key, "r7"))
+		if rows := storedRows(t, store); len(rows) != 0 {
+			t.Fatalf("rows = %v", rows)
+		}
+		if _, err := db.Exec(`DROP TRIGGER broken`); err != nil {
+			t.Fatal(err)
+		}
+		c.RetryScheduled(store, nil)
+		if rows := storedRows(t, store); rows["happy birthday"] == "" {
+			t.Fatalf("rows = %v, want the message after the retry", rows)
+		}
+		if ready, _ := store.ScheduledReady(); len(ready) != 0 {
+			t.Fatalf("still waiting: %v", ready)
 		}
 	})
 	t.Run("cancelled", func(t *testing.T) {

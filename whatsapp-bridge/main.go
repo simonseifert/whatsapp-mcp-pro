@@ -393,6 +393,9 @@ func main() {
 			if ticks++; ticks%120 == 0 {
 				webhookManager.PruneLogs()
 			}
+			if ticks%10 == 0 {
+				client.RetryScheduled(messageStore, webhookManager)
+			}
 		}
 	}()
 

@@ -47,6 +47,7 @@ type Client struct {
 
 	// Connection state tracking
 	connMu              sync.RWMutex
+	scheduledMu         sync.Mutex // one opener of scheduled messages at a time
 	startedAt           time.Time
 	lastConnectedAt     time.Time
 	disconnectedAt      time.Time
