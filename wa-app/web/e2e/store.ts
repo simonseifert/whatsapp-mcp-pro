@@ -114,6 +114,7 @@ export function forgetAppRead(chat: string): void {
 const stubPortFile = join(process.env.TMPDIR ?? tmpdir(), `wa-app-e2e-${port}`, 'stub.port')
 
 export type StubCall = {
+  receipt_type?: string
   path: string
   recipient?: string
   message?: string

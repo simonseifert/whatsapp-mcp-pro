@@ -522,7 +522,8 @@ func linkedParent(jid waTypes.JID) string {
 //   - chat_jid: Chat containing the messages (required)
 //   - message_ids: Array of message IDs to mark read (required)
 //   - sender_jid: Sender JID (required for group chats)
-//   - receipt_type: "read" (default) or "played" to mark voice messages as
+//   - receipt_type: "read" (default); "read-self" to clear the unread state on
+//     our own devices without blue ticks; or "played" to mark voice messages as
 //     listened to (blue microphone icon); "played" also sends the read receipt
 //
 // Response: { success: bool, message: string }
@@ -561,8 +562,12 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 
 	receiptType := strings.ToLower(strings.TrimSpace(req.ReceiptType))
 	switch receiptType {
-	case "", "read":
-		if err := s.sender.MarkMessagesRead(req.ChatJID, req.MessageIDs, req.SenderJID); err != nil {
+	case "", "read", "read-self":
+		mark := s.sender.MarkMessagesRead
+		if receiptType == "read-self" {
+			mark = s.sender.MarkMessagesReadQuietly
+		}
+		if err := mark(req.ChatJID, req.MessageIDs, req.SenderJID); err != nil {
 			SendJSONError(w, fmt.Sprintf("Failed to mark messages as read: %v", err), http.StatusInternalServerError)
 			return
 		}
@@ -588,7 +593,7 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 			"message": "Messages marked as played",
 		})
 	default:
-		SendJSONError(w, "receipt_type must be 'read' or 'played'", http.StatusBadRequest)
+		SendJSONError(w, "receipt_type must be 'read', 'read-self' or 'played'", http.StatusBadRequest)
 	}
 }
 

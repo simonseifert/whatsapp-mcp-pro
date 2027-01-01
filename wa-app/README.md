@@ -102,6 +102,10 @@ The mic button records a voice note in the browser (webm/opus; the iPhone record
 
 Every send, uploads included, goes through the bridge's send allowlists.
 
+## Read without blue ticks
+
+Settings → **Read without blue ticks** (off by default, one setting for all devices). Opening a chat then marks it read in the app and on your phone, but the sender gets no blue ticks and the bridge does not go online for it. You still see other people's ticks, unlike with WhatsApp's own privacy setting. Messages read this way do not get blue ticks later, also not when you answer or switch it off. Reading the chat in the official app still sends them, as set there. It needs a bridge of the same version; an older one refuses the receipt, and then the phone keeps the chat unread.
+
 ## Undo send
 
 Settings → **Undo send** (off by default, kept per device). Texts, photos, files and voice notes then wait 5 seconds in the chat with an **Undo** button, and nothing leaves the device before that. Undo puts the text back in the message box, or reopens the file with its caption; an undone voice note is deleted. Writing the next message in the same chat, leaving the app (or its tab) and logging out send what is waiting right away, because a phone stops the app's timers in the background. A file needs the page until it is uploaded, so a computer browser asks before closing the page on one; a phone does not, and closing the app then can lose it. Polls, forwards, reactions and edits are not delayed.

@@ -8,6 +8,8 @@ test('setup or login, reload keeps the session, logout returns to login', async 
   await page.goto('/')
   await expect(page).toHaveURL(/\/login$/)
 
+  // isVisible() below does not wait: the form must be on screen before asking which of the two it is.
+  await expect(page.getByLabel('Passphrase', { exact: true })).toBeVisible()
   const repeat = page.getByLabel('Repeat passphrase')
   if (await repeat.isVisible()) {
     await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE)

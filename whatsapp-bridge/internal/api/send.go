@@ -59,6 +59,9 @@ type sendBackend interface {
 	OwnGroupAdmin(chatJID string) bool
 	// MarkMessagesRead sends read receipts (blue ticks).
 	MarkMessagesRead(chatJID string, messageIDs []string, senderJID string) error
+	// MarkMessagesReadQuietly marks messages read on our own devices only: the
+	// sender sees no blue ticks.
+	MarkMessagesReadQuietly(chatJID string, messageIDs []string, senderJID string) error
 	// MarkMessagesPlayed sends played receipts for voice messages.
 	MarkMessagesPlayed(chatJID string, messageIDs []string, senderJID string) error
 	// NormalizeChat returns the chat key the store uses for chatJID (LID

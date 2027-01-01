@@ -172,6 +172,15 @@ export function markRead(jid: string, upTo: string): Promise<ReadResponse> {
   })
 }
 
+/** Reading sends no blue ticks: one setting for the whole app, because the server sends the receipts. */
+export async function fetchQuietRead(): Promise<boolean> {
+  return (await apiFetch<{ quiet: boolean }>('/api/reading')).quiet
+}
+
+export async function saveQuietRead(quiet: boolean): Promise<boolean> {
+  return (await apiFetch<{ quiet: boolean }>('/api/reading', { method: 'PUT', body: JSON.stringify({ quiet }) })).quiet
+}
+
 /** What the send and react endpoints answer: success, or the fixed "Not sent: …" line and whether Retry may help. */
 export type SendResult = { ok: true; message_id: string | null } | { ok: false; error: string; retryable: boolean }
 

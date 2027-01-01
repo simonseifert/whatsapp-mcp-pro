@@ -25,6 +25,8 @@ The bridge dropped every message it found no text or media in, without a trace. 
 
 ### Added
 
+- wa-app: **Read without blue ticks** (Settings, off by default). Chats are read on my own devices and the sender is not
+  told. Bridge and MCP: `receipt_type: "read-self"` on `/api/read` and `mark_read`; it does not show the account online.
 - wa-app: **Undo send** (Settings, off by default, per device): a message, photo or voice note waits 5 seconds with an
   Undo button, and undoing puts the text or file back.
 - wa-app: **Go to date** in a chat, and scrolling forward from an older message loads the rest instead of stopping

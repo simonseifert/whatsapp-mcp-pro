@@ -347,7 +347,7 @@ type MarkReadRequest struct {
 	ChatJID     string   `json:"chat_jid"`
 	MessageIDs  []string `json:"message_ids"`
 	SenderJID   string   `json:"sender_jid,omitempty"`   // required for group chats
-	ReceiptType string   `json:"receipt_type,omitempty"` // "read" (default) or "played" for voice messages
+	ReceiptType string   `json:"receipt_type,omitempty"` // "read" (default), "read-self" (no blue ticks) or "played" for voice messages
 }
 
 // Phase 2: Group Management

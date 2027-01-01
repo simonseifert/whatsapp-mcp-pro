@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers.js'
-import { FakeBridge, forgetAppRead } from './store.js'
+import { FakeBridge, forgetAppRead, stub } from './store.js'
 
 const ANA = '385910000001@s.whatsapp.net'
 const NIKOLA = '385910000006@s.whatsapp.net'
@@ -47,4 +47,28 @@ test('opening a chat the phone marked unread clears its dot', async ({ page }) =
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible()
   await expect(page.locator('.row', { hasText: 'Nikola' }).locator('.dot')).toHaveCount(0)
+})
+
+test('with blue ticks off in Settings, opening a chat sends only the quiet receipt', async ({ page }) => {
+  await stub.reset()
+  await signIn(page)
+  await page.getByRole('link', { name: 'Settings' }).first().click()
+  const toggle = page.getByRole('switch', { name: 'Read without blue ticks' })
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await toggle.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('settings.png') })
+  try {
+    await page.goto('/')
+    await page.locator('.row .name', { hasText: 'Ana Kovačević' }).click()
+    const reads = async () => (await stub.log()).filter((c) => c.path === '/api/read').map((c) => c.receipt_type)
+    await expect.poll(reads).toEqual(['read-self'])
+  } finally {
+    await page.request.put('/api/reading', { data: { quiet: false }, headers: { Origin: new URL(page.url()).origin } })
+  }
+  await page.goto('/settings')
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).not.toBeChecked()
 })
