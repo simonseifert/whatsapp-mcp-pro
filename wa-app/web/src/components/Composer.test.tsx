@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
 import type { MessageView } from '../api-types'
-import { Composer, MIC_EXPLAINER } from './Composer'
+import { Composer, MIC_EXPLAINER, type ComposerHandle } from './Composer'
 
 class FakeRecorder {
   static isTypeSupported = (t: string) => t === 'audio/mp4'
@@ -275,5 +275,33 @@ describe('Composer quick replies', () => {
     fireEvent.change(box(), { target: { value: '/' } })
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(api.fetchQuickReplies).not.toHaveBeenCalled()
+  })
+})
+
+describe('Composer: an undone message comes back', () => {
+  const message = { id: 'M1', from_me: true, text: 'sent before' } as MessageView
+  const view = (ref: { current: ComposerHandle | null }, editing: MessageView | null) => (
+    <Composer ref={ref} replyTo={null} onCancelReply={() => {}} onSend={() => {}} editing={editing} />
+  )
+
+  it('goes in front of what was typed since', () => {
+    const ref = { current: null as ComposerHandle | null }
+    render(view(ref, null))
+    const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+    act(() => ref.current!.restore('first'))
+    expect(box.value).toBe('first')
+    fireEvent.change(box, { target: { value: 'next' } })
+    act(() => ref.current!.restore('first'))
+    expect(box.value).toBe('first\nnext')
+  })
+
+  it('waits until an edit is finished instead of replacing the edited text', () => {
+    const ref = { current: null as ComposerHandle | null }
+    const { rerender } = render(view(ref, message))
+    const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+    act(() => ref.current!.restore('first'))
+    expect(box.value).toBe('sent before')
+    rerender(view(ref, null))
+    expect(box.value).toBe('first')
   })
 })

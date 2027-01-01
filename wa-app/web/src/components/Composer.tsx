@@ -15,6 +15,8 @@ const MAX_ROWS_PX = 132 // about five lines, then the box scrolls
 export type ComposerHandle = {
   getText: () => string
   fill: (text: string) => void
+  /** Puts an unsent text back, in front of anything typed since. */
+  restore: (text: string) => void
 }
 
 type Props = {
@@ -162,6 +164,7 @@ export function Composer({
     void markQuickReplyUsed(reply.shortcut).catch(() => undefined) // the count is a nicety; the text is already in the box
   }
 
+  const isEditing = editing !== null
   useImperativeHandle(
     ref,
     () => ({
@@ -173,13 +176,25 @@ export function Composer({
         onTextChange?.(value)
         box.current?.focus()
       },
+      restore: (value) => {
+        const join = (typed: string) => (typed.trim() ? `${value}\n${typed}` : value)
+        if (isEditing) {
+          stash.current = join(stash.current) // the box holds the message being edited: this comes back after it
+          return
+        }
+        const next = join(current.current)
+        current.current = next
+        setPickerOff(false)
+        setText(next)
+        onTextChange?.(next)
+        box.current?.focus()
+      },
     }),
-    [onTextChange],
+    [onTextChange, isEditing],
   )
 
   const tooLong = text.length > MAX_TEXT
   const canSend = text.trim().length > 0 && !tooLong
-  const isEditing = editing !== null
   const canSave = canSend && text.trim() !== (editing?.text ?? '').trim()
 
   function submit() {

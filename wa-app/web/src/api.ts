@@ -181,7 +181,7 @@ const NO_ANSWER: SendResult = {
   retryable: true,
 }
 
-async function postOutward(path: string, payload: object): Promise<SendResult> {
+async function postOutward(path: string, payload: object, keepalive = false): Promise<SendResult> {
   let response: Response
   try {
     response = await fetch(path, {
@@ -189,6 +189,7 @@ async function postOutward(path: string, payload: object): Promise<SendResult> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       credentials: 'same-origin',
+      ...(keepalive ? { keepalive } : {}),
     })
   } catch {
     return NO_ANSWER // offline or dropped: the same client_key makes a retry safe
@@ -222,7 +223,8 @@ async function postOutward(path: string, payload: object): Promise<SendResult> {
 /** The line shown when the server refuses an edit or a delete for everyone because the time is up. */
 export const TOO_LATE = 'Too late: WhatsApp no longer allows this'
 
-/** Sends a text (optionally quoting a message, optionally from a draft). `clientKey` is the idempotency key: reuse it on Retry. */
+/** Sends a text (optionally quoting a message, optionally from a draft). `clientKey` is the idempotency key: reuse it on Retry.
+ *  `keepalive` lets the request finish after the page is gone. */
 export function sendMessage(
   jid: string,
   text: string,
@@ -230,6 +232,7 @@ export function sendMessage(
   clientKey: string,
   draftId?: number | null,
   replyChat?: string | null,
+  keepalive = false,
 ): Promise<SendResult> {
   const payload = {
     text,
@@ -240,7 +243,7 @@ export function sendMessage(
     // A hint for the server's outcome learning; it never changes what is sent.
     ...(draftId != null ? { draft_id: draftId } : {}),
   }
-  return postOutward(`/api/chats/${encodeURIComponent(jid)}/send`, payload)
+  return postOutward(`/api/chats/${encodeURIComponent(jid)}/send`, payload, keepalive)
 }
 
 /** Reacts to a message; an empty emoji removes the reaction. */

@@ -25,6 +25,8 @@ The bridge dropped every message it found no text or media in, without a trace. 
 
 ### Added
 
+- wa-app: **Undo send** (Settings, off by default, per device): a message, photo or voice note waits 5 seconds with an
+  Undo button, and undoing puts the text or file back.
 - wa-app: **Go to date** in a chat, and scrolling forward from an older message loads the rest instead of stopping
   after 30 messages.
 - wa-app: **To reply** filter for the chats waiting for my answer, with "No reply needed" to take one out.

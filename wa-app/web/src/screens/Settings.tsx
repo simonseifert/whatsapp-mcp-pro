@@ -19,6 +19,7 @@ import { Lists } from './Lists'
 import { disablePush, enablePush, pushState, pushSupport } from '../push'
 import { LOOKS, readLook, saveLook, type LookKind } from '../looks'
 import { readTheme, saveTheme, THEMES, type ThemePref } from '../theme'
+import { readUndoSend, saveUndoSend, UNDO_MS } from '../undoSend'
 
 const KIND_LABEL: Record<BackendCfg['kind'], string> = {
   claude_cli: 'Claude CLI',
@@ -491,6 +492,31 @@ function LookPicker({ kind }: { kind: LookKind }) {
   )
 }
 
+function UndoSendSection() {
+  const [on, setOn] = useState(readUndoSend)
+  return (
+    <div className="settings-group">
+      <label className="sheet-row">
+        <span>Undo send</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Undo send"
+          checked={on}
+          onChange={(e) => {
+            setOn(e.target.checked)
+            saveUndoSend(e.target.checked)
+          }}
+        />
+      </label>
+      <p className="settings-about">
+        Messages wait {UNDO_MS / 1000} seconds so you can take them back. Leaving the app or writing the next message sends
+        them right away.
+      </p>
+    </div>
+  )
+}
+
 export function Settings({ onLogout }: { onLogout: (everywhere: boolean) => void }) {
   const [theme, setTheme] = useState<ThemePref>(readTheme)
   const [version, setVersion] = useState<string | null>(null)
@@ -528,6 +554,7 @@ export function Settings({ onLogout }: { onLogout: (everywhere: boolean) => void
             Lists
           </button>
         </div>
+        <UndoSendSection />
         <QuickRepliesSection />
         <fieldset className="settings-group">
           <legend>Theme</legend>

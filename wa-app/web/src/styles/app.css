@@ -1920,8 +1920,14 @@ button.opt:focus-visible {
   -webkit-touch-callout: none;
 }
 
+.msg.held .bubble,
 .msg.sending .bubble {
   opacity: 0.7;
+}
+
+.undoline {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .failline {
