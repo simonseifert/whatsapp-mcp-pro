@@ -158,6 +158,16 @@ function watchLeaving(): void {
     if (document.visibilityState === 'hidden') void releaseAll(true)
   })
   window.addEventListener('pagehide', () => void releaseAll(true))
+  // A file is too big for a request that outlives the page, and it exists only here: closing or reloading would lose
+  // it without a word. Start it, and have the browser ask first. (iOS shows no such question.)
+  window.addEventListener('beforeunload', (event) => {
+    const uploading = [...boxes.values()].some((b) =>
+      b.pending.some((p) => p.upload && (p.status === 'held' || p.status === 'sending')),
+    )
+    if (!uploading) return
+    void releaseAll(true)
+    event.preventDefault()
+  })
 }
 
 /** Puts the message in the chat and sends it, after the Undo time when that is switched on. */
@@ -167,8 +177,8 @@ function enqueue(jid: string, p: Pending): Promise<void> {
   const hold = readUndoSend()
   const entry: Pending = hold ? { ...p, status: 'held' } : p
   update(jid, (b) => ({ ...b, pending: [...b.pending, entry] }))
+  if (hold || p.upload) watchLeaving()
   if (!hold) return attempt(jid, entry)
-  watchLeaving()
   holds.set(p.key, { jid, timer: setTimeout(() => void release(p.key), UNDO_MS) })
   return Promise.resolve()
 }

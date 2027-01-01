@@ -80,6 +80,26 @@ describe('undo send', () => {
     expect(send.mock.calls[0][6]).toBe(true)
   })
 
+  it('asks before the page closes on a file that has not gone out, and starts it', async () => {
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    let answer: (r: api.SendResult) => void = () => undefined
+    const media = vi.spyOn(api, 'sendMedia').mockReturnValue(new Promise((r) => (answer = r)))
+    void sendText(JID, 'Bok', null)
+    expect(leave()).toBe(false) // a text outlives the page by itself
+    void sendFile(OTHER, new File(['x'], 'a.pdf'), '', null)
+    expect(leave()).toBe(true)
+    expect(media).toHaveBeenCalledTimes(1)
+    expect(leave()).toBe(true) // still uploading
+    answer({ ok: true, message_id: 'F1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(leave()).toBe(false)
+    expect(media).toHaveBeenCalledTimes(1)
+  })
+
   it('holds a file too', async () => {
     const media = vi.spyOn(api, 'sendMedia').mockResolvedValue({ ok: true, message_id: 'F1' })
     const file = new File(['x'], 'a.pdf')

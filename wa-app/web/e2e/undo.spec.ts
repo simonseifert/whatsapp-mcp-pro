@@ -86,3 +86,17 @@ test('undo on a file opens it again with its caption', async ({ page }) => {
   await expect(sheet).toContainText('racun.pdf')
   await expect(page.locator('.msg.held')).toHaveCount(0)
 })
+
+test('closing the page on a waiting file asks first, and the file goes out', async ({ page }) => {
+  await openAna(page)
+  await page.getByTestId('file-input').setInputFiles({ name: 'racun.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 x') })
+  await page.getByRole('dialog', { name: 'Send a file' }).getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('.msg.held')).toHaveCount(1)
+  const asked = page.waitForEvent('dialog')
+  await page.close({ runBeforeUnload: true })
+  const dialog = await asked
+  expect(dialog.type()).toBe('beforeunload')
+  await dialog.dismiss()
+  await expect(page.locator('.msg.held')).toHaveCount(0, { timeout: 3000 })
+  await expect.poll(async () => (await sends()).map((c) => 'media_path' in c)).toEqual([true])
+})
