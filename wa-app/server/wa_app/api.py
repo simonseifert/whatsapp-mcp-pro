@@ -507,6 +507,9 @@ def routes(
         if before is not None and store.parse_ts(before) is None:
             return _error(400, "Bad 'before' timestamp")
 
+        after = request.query_params.get("after")
+        if after is not None and store.parse_ts(after) is None:
+            return _error(400, "Bad 'after' timestamp")
         around = request.query_params.get("around")
 
         def work(ro: sqlite3.Connection) -> Response:
@@ -518,8 +521,25 @@ def routes(
                 return JSONResponse(
                     {"messages": [asdict(m) for m in messages], "has_more": has_more, "has_newer": has_newer}
                 )
+            if after is not None:  # further on from a window; has_more is about older ones, which the caller knows
+                messages, has_newer = store.list_messages_after(ro, jid, after)
+                return JSONResponse({"messages": [asdict(m) for m in messages], "has_newer": has_newer})
             messages, has_more = store.list_messages_page(ro, jid, before_ts=before)
             return JSONResponse({"messages": [asdict(m) for m in messages], "has_more": has_more})
+
+        return with_store(work)
+
+    async def chat_date(request: Request) -> Response:
+        """Where "Go to date" lands. The browser sends the start of the day as an instant: only it knows the zone."""
+        jid, at = request.path_params["jid"], request.query_params.get("at")
+        if at is not None and store.parse_ts(at) is None:
+            return _error(400, "Bad date")
+
+        def work(ro: sqlite3.Connection) -> Response:
+            message = store.message_at(ro, jid, at)
+            if message is None:
+                return _error(404, "No messages in this chat yet")
+            return JSONResponse({"id": message.id, "timestamp_iso": message.timestamp_iso})
 
         return with_store(work)
 
@@ -1149,5 +1169,6 @@ def routes(
         Route("/api/chats/{jid}/ai", chat_ai_settings, methods=["GET", "PUT"]),
         Route("/api/search", message_search, methods=["GET"]),
         Route("/api/chats/{jid}/messages", chat_messages, methods=["GET"]),
+        Route("/api/chats/{jid}/date", chat_date, methods=["GET"]),
         Route("/api/chats/{jid}/messages/{id}", chat_message, methods=["GET"]),
     ]

@@ -19,6 +19,7 @@ export function ChatMenu({
   onAi,
   onSummary,
   onSearch,
+  onDate,
   onLists,
   onPoll,
   onRemind,
@@ -31,6 +32,7 @@ export function ChatMenu({
   onAi?: () => void
   onSummary?: () => void
   onSearch?: () => void
+  onDate?: () => void
   onLists?: () => void
   onPoll?: () => void
   onRemind?: () => void
@@ -94,6 +96,12 @@ export function ChatMenu({
               <button className="menu-item" type="button" onClick={onSearch}>
                 <Icon name="search" size={20} />
                 Search
+              </button>
+            )}
+            {onDate && (
+              <button className="menu-item" type="button" onClick={onDate}>
+                <Icon name="calendar" size={20} />
+                Go to date
               </button>
             )}
             {onPoll && (

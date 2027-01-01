@@ -11,6 +11,7 @@ import { ChatMenu } from '../components/ChatMenu'
 import { SummarySheet } from '../components/SummarySheet'
 import { PollSheet } from '../components/PollSheet'
 import { ListSheet } from '../components/ListSheet'
+import { DateSheet } from '../components/DateSheet'
 import { ReminderSheet } from '../components/ReminderSheet'
 import { ChatAiSheet } from '../components/ChatAiSheet'
 import { ChatSearchBar } from '../components/ChatSearchBar'
@@ -45,6 +46,7 @@ import { useMarkRead } from '../useMarkRead'
 
 const GROUP_KINDS = ['group', 'community_group', 'announcement']
 const LOAD_OLDER_AT_PX = 160
+const LOAD_NEWER_AT_PX = 600 // further ahead: nothing holds the view in place while reading on
 const AT_BOTTOM_PX = 80 // within this of the end counts as "at the bottom"
 const FLASH_MS = 1800 // how long a jumped-to message stays highlighted
 
@@ -100,7 +102,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const around = params.get('around')
-  const { detail, messages, hasMore, hasNewer, status, loadingOlder, loadOlder, trim, retry: reload } = useChat(jid, onArrival, around)
+  const { detail, messages, hasMore, hasNewer, status, loadingOlder, loadOlder, loadNewer, trim, retry: reload } = useChat(jid, onArrival, around)
   useEffect(() => {
     trimRef.current = trim
   }, [trim])
@@ -144,6 +146,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
   const [listsOpen, setListsOpen] = useState(false)
   const [reminding, setReminding] = useState<{ message?: string } | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [dateOpen, setDateOpen] = useState(false)
   const [pollOpen, setPollOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
   // Opening a chat marks it read, so what was new is remembered from the first load.
@@ -189,14 +192,25 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
     [reveal, setParams],
   )
   // Arriving with ?around=: once its window has loaded, bring that message into view (once per target).
+  // Before the paint, and before the view is measured below: what lies under it must not count as read.
   const revealed = useRef<string | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!around) {
       revealed.current = null
       return
     }
     if (status === 'ready' && revealed.current !== around && reveal(around)) revealed.current = around
   }, [around, status, messages, reveal])
+  /** In a window around an older message: fetches the messages after it before the reader gets there. */
+  const readOn = useCallback(() => {
+    const el = scroller.current
+    if (!el || !hasNewer || (around && revealed.current !== around)) return // not yet at the message it opened on
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= LOAD_NEWER_AT_PX) void loadNewer()
+  }, [around, hasNewer, loadNewer])
+  // A window shorter than the screen never scrolls, so each load checks again.
+  useEffect(() => {
+    if (status === 'ready') readOn()
+  }, [status, messages, readOn])
   // A star tap is shown at once; once the loaded message agrees (live event or refetch) the override is dropped.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- settles local overrides against the loaded messages
@@ -344,11 +358,11 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
       el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height)
       anchor.current = null
     } else if (!settled.current && lastId) {
-      el.scrollTop = el.scrollHeight
+      if (!around) el.scrollTop = el.scrollHeight
       settled.current = true
     }
     prevFirstId.current = firstId
-  }, [firstId, lastId, pendingCount])
+  }, [firstId, lastId, pendingCount, around])
 
   // A load that ended without new messages on top (a failed request, or a page of known messages) leaves no
   // reason to keep the anchor; a stale one would block every later load.
@@ -356,12 +370,21 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
     if (!loadingOlder && anchor.current && firstId === prevFirstId.current) anchor.current = null
   }, [loadingOlder, firstId])
 
-  async function onScroll() {
+  const measure = useCallback(() => {
     const el = scroller.current
     if (!el) return
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX
     setBottom(atBottom.current)
+  }, [])
+  // Messages added below do not scroll the view, so no scroll event says that the reader is no longer at the end.
+  useLayoutEffect(measure, [measure, messages, status, pendingCount])
+
+  async function onScroll() {
+    const el = scroller.current
+    if (!el) return
+    measure()
     if (atBottom.current) setUnseen(false)
+    readOn()
     if (!hasMore || loadingOlder || anchor.current || el.scrollTop > LOAD_OLDER_AT_PX) return
     anchor.current = { height: el.scrollHeight, top: el.scrollTop }
     // Nothing started, or the request failed: forget the anchor so the next scroll can try again.
@@ -422,6 +445,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
         <ChatSearchBar
           chat={chatJid}
           onJump={jumpTo}
+          onDate={() => setDateOpen(true)}
           onClose={() => {
             setSearching(false)
             setFlashId(null)
@@ -528,6 +552,10 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
             setMenuOpen(false)
             setSearching(true)
           }}
+          onDate={() => {
+            setMenuOpen(false)
+            setDateOpen(true)
+          }}
           onRemind={() => {
             setMenuOpen(false)
             setReminding({})
@@ -565,6 +593,16 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
           onPhoto={(id) => {
             setInfoOpen(false)
             void jumpTo(id)
+          }}
+        />
+      )}
+      {dateOpen && (
+        <DateSheet
+          jid={chatJid}
+          onClose={() => setDateOpen(false)}
+          onJump={(id) => {
+            setDateOpen(false)
+            jumpTo(id)
           }}
         />
       )}

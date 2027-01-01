@@ -1131,6 +1131,57 @@ def list_messages_around(
     return _build(conn, forms, rows), len(older) > span, len(newer) > span
 
 
+def list_messages_after(
+    conn: sqlite3.Connection, chat_jid: str, after_ts: str, *, limit: int = PAGE_SIZE
+) -> tuple[list[MessageView], bool]:
+    """The oldest `limit` messages newer than `after_ts`, oldest first, and whether anything newer exists: the way
+    forward from a window. Messages at `after_ts` itself come along (the window may have ended between two of the
+    same instant; the caller drops those it has), and the last instant of a page is never split."""
+    parsed = parse_ts(after_ts)
+    if parsed is None:
+        raise ValueError("bad timestamp")
+    at = parsed.isoformat(sep=" ")
+    forms = _forms_of(conn, chat_jid)
+    select = _message_select(_columns(conn, "messages"), forms)
+    rows = conn.execute(select + " AND julianday(timestamp) = julianday(?)", [*forms, at]).fetchall()
+    newer = conn.execute(
+        select + " AND julianday(timestamp) > julianday(?) ORDER BY julianday(timestamp) LIMIT ?", [*forms, at, limit]
+    ).fetchall()
+    has_newer = False
+    if newer:
+        newest = newer[-1][16]
+        seen = {(r[0], r[1]) for r in newer}
+        ties = conn.execute(select + " AND julianday(timestamp) = ?", [*forms, newest]).fetchall()
+        newer.extend(r for r in ties if (r[0], r[1]) not in seen)
+        has_newer = (
+            conn.execute(select + " AND julianday(timestamp) > ? LIMIT 1", [*forms, newest]).fetchone() is not None
+        )
+    rows = sorted([*rows, *newer], key=lambda r: (r[16], r[0]))
+    return _build(conn, forms, rows), has_newer
+
+
+def message_at(conn: sqlite3.Connection, chat_jid: str, at_ts: str | None = None) -> MessageView | None:
+    """The first message at or after an instant, for "Go to date"; past the end, the last one. Without an instant,
+    the first of the chat. System notes do not count: they cannot be jumped to. None when there is no message."""
+    parsed = parse_ts(at_ts)
+    if at_ts is not None and parsed is None:
+        raise ValueError("bad timestamp")
+    forms = _forms_of(conn, chat_jid)
+    cols = _columns(conn, "messages")
+    select = _message_select(cols, forms)
+    if "is_system_message" in cols:
+        select += " AND COALESCE(is_system_message, 0) = 0"
+    args: list[object] = list(forms)
+    since = ""
+    if parsed is not None:
+        since = " AND julianday(timestamp) >= julianday(?)"
+        args.append(parsed.isoformat(sep=" "))
+    rows = conn.execute(select + since + " ORDER BY julianday(timestamp), id LIMIT 1", args).fetchall()
+    if not rows and parsed is not None:
+        rows = conn.execute(select + " ORDER BY julianday(timestamp) DESC, id DESC LIMIT 1", forms).fetchall()
+    return _build(conn, forms, rows)[0] if rows else None
+
+
 def list_messages(
     conn: sqlite3.Connection, chat_jid: str, *, before_ts: str | None = None, limit: int = PAGE_SIZE
 ) -> list[MessageView]:

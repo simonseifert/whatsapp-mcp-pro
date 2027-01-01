@@ -108,7 +108,9 @@ In a group, a message's menu has **Reply privately**. It opens the sender's own 
 
 ## Search
 
-The search box on the chats list finds messages across every chat. Inside a chat, Search in the chat menu looks only in that chat and steps through the hits with the up and down arrows. Tapping a hit opens the chat at that message and highlights it; "Jump to latest" brings you back.
+The search box on the chats list finds messages across every chat. Inside a chat, Search in the chat menu looks only in that chat and steps through the hits with the up and down arrows. Tapping a hit opens the chat at that message and highlights it; you can scroll on from there in both directions, and "Jump to latest" brings you back.
+
+**Go to date** is in the chat menu and, as a calendar icon, in the chat's search bar. Pick a day to land on its first message. A day without messages takes you to the next one after it. "First message" goes to the start of the chat. It only knows the messages your server has: load older history in Settings to go further back.
 
 - It searches message text, captions and stored voice note transcripts. Chats marked local only are searched too: the index lives in `app.db` on your server and never leaves it.
 - Accents are ignored, so "cesto" finds "često".

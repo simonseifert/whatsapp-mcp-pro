@@ -32,6 +32,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M11.5 15.5l1.5 1.5 8.5-9.5" />
     </>
   ),
+  calendar: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+      <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+    </>
+  ),
   bell: (
     <>
       <path d="M6.5 10a5.5 5.5 0 0111 0v3l1.5 3H5l1.5-3z" />

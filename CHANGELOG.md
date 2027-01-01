@@ -25,6 +25,8 @@ The bridge dropped every message it found no text or media in, without a trace. 
 
 ### Added
 
+- wa-app: **Go to date** in a chat, and scrolling forward from an older message loads the rest instead of stopping
+  after 30 messages.
 - wa-app: **To reply** filter for the chats waiting for my answer, with "No reply needed" to take one out.
 - wa-app: **Remind me** on a chat or a message, with a notification when it is due and a list above the chats.
 - MCP: messages say what they reply to (`quoted_message_id`, `quoted_sender_name` or `quoted_from_me`,

@@ -1752,12 +1752,13 @@ button.opt:focus-visible {
 }
 
 .newpill {
-  position: absolute;
-  bottom: calc(var(--spacing-lg) + env(safe-area-inset-bottom));
-  left: 50%;
+  position: relative; /* in the flow right below the messages, pulled up over them: never on the message box */
+  bottom: var(--spacing-sm);
   z-index: 2;
-  min-height: var(--spacing-touch);
-  transform: translateX(-50%);
+  flex: none;
+  align-self: center;
+  height: var(--spacing-touch);
+  margin-top: calc(-1 * var(--spacing-touch));
   padding: 0 var(--spacing-lg);
   border: 0;
   border-radius: var(--radius-full);
@@ -2872,6 +2873,10 @@ button.summary-point {
   color: var(--muted);
   font-size: var(--text-body-sm);
   white-space: nowrap;
+}
+
+.csearch-count:empty {
+  min-width: 0;
 }
 
 .msg.flash {
