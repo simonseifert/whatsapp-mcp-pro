@@ -40,6 +40,39 @@ describe('useChat', () => {
     expect(arrivals).toEqual(['m2'])
   })
 
+  it('reads on from a window, and takes live messages again once it reaches the end', async () => {
+    const pages: Record<string, unknown> = {
+      'around=m1': { messages: [msg('m1', '2026-11-22T10:00:00Z')], has_more: true, has_newer: true },
+      'after=2026-11-22T10%3A00%3A00Z': {
+        messages: [msg('m1', '2026-11-22T10:00:00Z'), msg('m2', '2026-11-22T10:01:00Z')],
+        has_newer: false,
+      },
+      'after=2026-11-22T10%3A01%3A00Z': { messages: [msg('m3', '2026-11-22T10:02:00Z')], has_newer: false },
+    }
+    let during = () => {}
+    vi.mocked(api.apiFetch).mockImplementation(async (path: string) => {
+      const page = pages[path.split('?')[1] ?? '']
+      if (path.includes('after=')) during()
+      return page ?? detail
+    })
+    const { result } = renderHook(() => useChat(JID, undefined, 'm1'))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    const ids = () => result.current.messages.map((m) => m.id)
+    const live = (id: string, iso: string) => emit({ name: 'message', data: { chat_jid: JID, message: msg(id, iso) } })
+    act(() => live('m3', '2026-11-22T10:02:00Z'))
+    expect(ids()).toEqual(['m1']) // it would leave a gap
+    during = () => live('m3', '2026-11-22T10:02:00Z') // arrives while the page is on its way
+    await act(() => result.current.loadNewer())
+    expect(ids()).toEqual(['m1', 'm2'])
+    expect(result.current.hasNewer).toBe(true)
+    during = () => {}
+    await act(() => result.current.loadNewer())
+    expect(ids()).toEqual(['m1', 'm2', 'm3'])
+    expect(result.current.hasNewer).toBe(false)
+    act(() => live('m4', '2026-11-22T10:03:00Z'))
+    expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4'])
+  })
+
   it('trim lets go of the oldest messages of a long chat, which can be paged in again', async () => {
     const { result } = renderHook(() => useChat(JID))
     await act(async () => release())

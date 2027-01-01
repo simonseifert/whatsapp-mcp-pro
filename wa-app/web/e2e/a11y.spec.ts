@@ -64,6 +64,11 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('dialog', { name: 'Remind me' })).toBeVisible()
     await check('remind me')
     await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Search in chat' }).click()
+    await page.getByRole('button', { name: 'Go to date' }).click()
+    await expect(page.getByRole('dialog', { name: 'Go to date' })).toBeVisible()
+    await check('go to date')
+    await page.keyboard.press('Escape')
     await page.getByRole('link', { name: 'Back to chats' }).click()
 
     for (const tab of await page.getByRole('navigation').getByRole('link').all()) {

@@ -13,10 +13,13 @@ const DEBOUNCE_MS = 250
 export function ChatSearchBar({
   chat,
   onJump,
+  onDate,
   onClose,
 }: {
   chat: string
   onJump: (messageId: string) => void
+  /** Go to a date instead: offered while nothing is typed, in the place of the result arrows. */
+  onDate: () => void
   onClose: () => void
 }) {
   const [text, setText] = useState('')
@@ -118,18 +121,26 @@ export function ChatSearchBar({
       <span className="csearch-count" aria-live="polite">
         {label}
       </span>
-      <button
-        className="iconbtn"
-        type="button"
-        aria-label="Older result"
-        disabled={index + 1 >= hits.length && !next}
-        onClick={() => void older()}
-      >
-        <Icon name="up" size={22} />
-      </button>
-      <button className="iconbtn" type="button" aria-label="Newer result" disabled={index === 0} onClick={newer}>
-        <Icon name="down" size={22} />
-      </button>
+      {text === '' ? (
+        <button className="iconbtn" type="button" aria-label="Go to date" aria-haspopup="dialog" onClick={onDate}>
+          <Icon name="calendar" size={22} />
+        </button>
+      ) : (
+        <>
+          <button
+            className="iconbtn"
+            type="button"
+            aria-label="Older result"
+            disabled={index + 1 >= hits.length && !next}
+            onClick={() => void older()}
+          >
+            <Icon name="up" size={22} />
+          </button>
+          <button className="iconbtn" type="button" aria-label="Newer result" disabled={index === 0} onClick={newer}>
+            <Icon name="down" size={22} />
+          </button>
+        </>
+      )}
       <button className="iconbtn" type="button" aria-label="Close search" onClick={onClose}>
         <Icon name="close" size={22} />
       </button>

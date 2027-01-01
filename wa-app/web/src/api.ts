@@ -1,4 +1,5 @@
 import type {
+  DateTarget,
   BackendCfg,
   BackendInput,
   BackendsResponse,
@@ -357,6 +358,12 @@ export async function updateList(id: number, patch: { name?: string; position?: 
 
 export async function deleteList(id: number): Promise<void> {
   await apiFetch(`/api/lists/${id}`, { method: 'DELETE' })
+}
+
+/** The first message on or after a moment (the last one when that is past the end); without a moment, the chat's first. */
+export function findDate(jid: string, from?: Date): Promise<DateTarget> {
+  const at = from ? `?at=${encodeURIComponent(from.toISOString())}` : ''
+  return apiFetch<DateTarget>(`/api/chats/${encodeURIComponent(jid)}/date${at}`)
 }
 
 export function fetchReminders(): Promise<RemindersResponse> {

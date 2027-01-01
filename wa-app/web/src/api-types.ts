@@ -139,6 +139,10 @@ export type ForwardResult = { to: string; ok: boolean; error?: string }
 export type ChatDetail = { chat: ChatSummary; members_line: string | null }
 /** `has_newer` is only sent for an `around` window: true when messages after it exist that it does not hold. */
 export type MessagesResponse = { messages: MessageView[]; has_more: boolean; has_newer?: boolean }
+/** The page after a given time, on from an `around` window. */
+export type NewerResponse = { messages: MessageView[]; has_newer: boolean }
+/** The message that "Go to date" lands on. */
+export type DateTarget = { id: string; timestamp_iso: string }
 
 /** One search result. `snippet` has the matched words in square brackets: show it with snippetParts, never as HTML. */
 export type SearchHit = {
