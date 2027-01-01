@@ -73,6 +73,19 @@ describe('useChat', () => {
     expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4'])
   })
 
+  it('puts messages of one instant in order when a page brings some from before the window', async () => {
+    const at = '2026-11-22T10:00:00Z'
+    vi.mocked(api.apiFetch).mockImplementation(async (path: string) => {
+      if (path.includes('around=')) return { messages: [msg('m2', at), msg('m3', at)], has_more: true, has_newer: true }
+      if (path.includes('after=')) return { messages: ['m1', 'm2', 'm3', 'm4'].map((id) => msg(id, at)), has_newer: false }
+      return detail
+    })
+    const { result } = renderHook(() => useChat(JID, undefined, 'm2'))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    await act(() => result.current.loadNewer())
+    expect(result.current.messages.map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'm4'])
+  })
+
   it('trim lets go of the oldest messages of a long chat, which can be paged in again', async () => {
     const { result } = renderHook(() => useChat(JID))
     await act(async () => release())

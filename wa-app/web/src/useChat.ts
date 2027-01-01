@@ -190,7 +190,11 @@ export function useChat(jid: string, onArrival?: OnArrival, around?: string | nu
         const known = new Set(s.messages.map((m) => `${m.chat_jid}/${m.id}`))
         const newer = page.messages.filter((m) => !known.has(`${m.chat_jid}/${m.id}`))
         // One that arrived during the request may not be in the page: then there is still something newer to load.
-        return { ...s, messages: [...s.messages, ...newer], hasNewer: page.has_newer || missed.current }
+        // In the server's order: a page brings every message of its first instant, also those before the window.
+        const messages = [...s.messages, ...newer].sort(
+          (a, b) => Date.parse(a.timestamp_iso) - Date.parse(b.timestamp_iso) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+        )
+        return { ...s, messages, hasNewer: page.has_newer || missed.current }
       })
     } catch {
       // The next scroll tries again.

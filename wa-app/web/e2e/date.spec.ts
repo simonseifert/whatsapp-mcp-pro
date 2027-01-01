@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers.js'
+import { FakeBridge, MARTA, forgetAppRead } from './store.js'
 
 test('go to the first message, then read on to the newest without a gap', async ({ page }) => {
   await signIn(page)
@@ -41,6 +42,44 @@ test('go to the first message, then read on to the newest without a gap', async 
   await expect(page.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0)
   const texts = await page.locator('.msg').allTextContents()
   expect(texts.map((t) => Number(/Filler message (\d{3})/.exec(t)?.[1]))).toEqual(Array.from({ length: 150 }, (_, i) => i + 1))
+})
+
+test('messages below the view are not marked read when reading on reaches the end', async ({ page }) => {
+  const bridge = new FakeBridge()
+  const reads: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/read')) reads.push(r.url())
+  })
+  try {
+    await signIn(page)
+    await page.locator('.row .name', { hasText: 'Marta Dugi' }).click()
+    await expect(page.locator('.msg').last()).toContainText('Filler message 150')
+    const id = await page.locator('.msg', { hasText: 'Filler message 110' }).getAttribute('data-message-id')
+    await page.goto('/')
+    for (let i = 0; i < 20; i++) bridge.insert(MARTA, `below${i}`, `Below ${i}`)
+    // The last page is held back until the reader sits at the end of the window.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await expect(page.locator('.row', { hasText: 'Below' })).toBeVisible()
+    await page.route('**/messages?after=*', async (route) => {
+      await held
+      await route.continue()
+    })
+    reads.length = 0
+    await page.goto(`/chat/${encodeURIComponent(MARTA)}?around=${id}`)
+    await expect(page.locator('.msg', { hasText: 'Filler message 110' })).toBeInViewport()
+    await page.evaluate("document.querySelector('.msgs').scrollTop = 1e7")
+    await page.waitForTimeout(300)
+    release()
+    await expect(page.locator('.msg', { hasText: 'Below 19' })).toHaveCount(1)
+    await page.waitForTimeout(1500) // longer than the delay before a read is sent
+    expect(reads).toEqual([])
+    await page.evaluate("document.querySelector('.msgs').scrollTop = 1e7")
+    await expect.poll(() => reads.length).toBe(1)
+  } finally {
+    bridge.cleanup()
+    forgetAppRead(MARTA)
+  }
 })
 
 test('go to a day from the chat menu', async ({ page }) => {

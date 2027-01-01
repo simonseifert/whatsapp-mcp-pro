@@ -192,8 +192,9 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
     [reveal, setParams],
   )
   // Arriving with ?around=: once its window has loaded, bring that message into view (once per target).
+  // Before the paint, and before the view is measured below: what lies under it must not count as read.
   const revealed = useRef<string | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!around) {
       revealed.current = null
       return
@@ -357,11 +358,11 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
       el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height)
       anchor.current = null
     } else if (!settled.current && lastId) {
-      el.scrollTop = el.scrollHeight
+      if (!around) el.scrollTop = el.scrollHeight
       settled.current = true
     }
     prevFirstId.current = firstId
-  }, [firstId, lastId, pendingCount])
+  }, [firstId, lastId, pendingCount, around])
 
   // A load that ended without new messages on top (a failed request, or a page of known messages) leaves no
   // reason to keep the anchor; a stale one would block every later load.
@@ -369,11 +370,19 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
     if (!loadingOlder && anchor.current && firstId === prevFirstId.current) anchor.current = null
   }, [loadingOlder, firstId])
 
-  async function onScroll() {
+  const measure = useCallback(() => {
     const el = scroller.current
     if (!el) return
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX
     setBottom(atBottom.current)
+  }, [])
+  // Messages added below do not scroll the view, so no scroll event says that the reader is no longer at the end.
+  useLayoutEffect(measure, [measure, messages, status, pendingCount])
+
+  async function onScroll() {
+    const el = scroller.current
+    if (!el) return
+    measure()
     if (atBottom.current) setUnseen(false)
     readOn()
     if (!hasMore || loadingOlder || anchor.current || el.scrollTop > LOAD_OLDER_AT_PX) return
