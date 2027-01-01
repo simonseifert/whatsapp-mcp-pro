@@ -11,6 +11,8 @@ export const TOO_BIG = 'Too big to send (max 64 MB)'
 
 type Props = {
   file: File
+  /** The caption to start with: the one it had before an Undo. */
+  caption?: string
   /** The message being answered, if any: its id goes out with the file. */
   replyTo: QuoteView | null
   onSend: (file: File, caption: string, replyTo: QuoteView | null) => void
@@ -18,8 +20,8 @@ type Props = {
 }
 
 /** What was picked: a preview for a photo, a name and size for anything else, a caption, Send. */
-export function AttachSheet({ file, replyTo, onSend, onClose }: Props) {
-  const [caption, setCaption] = useState('')
+export function AttachSheet({ file, caption: initial = '', replyTo, onSend, onClose }: Props) {
+  const [caption, setCaption] = useState(initial)
   const dialog = useRef<HTMLDivElement>(null)
   useDialog(dialog, onClose)
 

@@ -104,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         conn.execute(
             "INSERT INTO messages (id, chat_jid, sender, content, timestamp, is_from_me, quoted_message_id)"
             " VALUES (?,?,?,?,?,1,?)",
-            (mid, body["recipient"], "me", body["message"], now, body.get("quoted_message_id")),
+            (mid, body["recipient"], "me", body.get("message", ""), now, body.get("quoted_message_id")),
         )
         conn.commit()
         conn.close()

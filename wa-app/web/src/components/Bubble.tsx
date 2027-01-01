@@ -33,7 +33,8 @@ function UploadRow({ upload, state }: { upload: NonNullable<Delivery['upload']>;
 }
 
 export type Delivery = {
-  state: 'sending' | 'sent' | 'failed'
+  /** `held`: waits for an Undo, nothing has left this device yet. */
+  state: 'held' | 'sending' | 'sent' | 'failed'
   error?: string
   retryable?: boolean
   /** A file going out: its row and how much has left this device (0 to 1). */
@@ -44,6 +45,7 @@ export type Delivery = {
 export type BubbleActions = {
   retry: (message: MessageView) => void
   dismiss: (message: MessageView) => void
+  undo: (message: MessageView) => void
   reply: (message: MessageView) => void
   menu: (message: MessageView) => void
   vote: (message: MessageView, options: string[]) => Promise<SendResult>
@@ -63,6 +65,8 @@ type Props = {
   translate?: boolean
   onRetry?: () => void
   onDismiss?: () => void
+  /** Takes back a message that is still held. */
+  onUndo?: () => void
   /** Swipe right or the hover button. Absent where a reply is not possible. */
   onReply?: () => void
   /** Long press or right click. */
@@ -83,6 +87,7 @@ export function Bubble({
   translate = false,
   onRetry,
   onDismiss,
+  onUndo,
   onReply,
   onMenu,
   onVote,
@@ -96,7 +101,7 @@ export function Bubble({
     <>
       {m.starred && !m.deleted && <Icon name="star" size={12} label="Starred" />}
       {m.edited && <span>Edited</span>}
-      {delivery?.state === 'sending' ? (
+      {delivery?.state === 'sending' || delivery?.state === 'held' ? (
         <span>Sending…</span>
       ) : delivery?.state === 'failed' ? (
         <span>Not sent</span>
@@ -177,6 +182,13 @@ export function Bubble({
           <Icon name="more" size={18} />
         </button>
       )}
+      {delivery?.state === 'held' && (
+        <div className="undoline">
+          <button className="button-text" type="button" aria-label="Undo send" onClick={onUndo}>
+            Undo
+          </button>
+        </div>
+      )}
       {delivery?.state === 'failed' && (
         <div className="failline" role="alert">
           <span dir="auto">{delivery.error}</span>
@@ -195,7 +207,7 @@ export function Bubble({
   )
 }
 
-type ItemProps = Omit<Props, 'onRetry' | 'onDismiss' | 'onReply' | 'onMenu' | 'onVote'> & { actions: BubbleActions }
+type ItemProps = Omit<Props, 'onRetry' | 'onDismiss' | 'onUndo' | 'onReply' | 'onMenu' | 'onVote'> & { actions: BubbleActions }
 
 /** A bubble in a chat, memoized: a new message must not redraw the hundreds already on screen. */
 export const ChatBubble = memo(function ChatBubble({ actions, message: m, delivery, ...rest }: ItemProps) {
@@ -206,6 +218,7 @@ export const ChatBubble = memo(function ChatBubble({ actions, message: m, delive
       delivery={delivery}
       onRetry={delivery && (() => actions.retry(m))}
       onDismiss={delivery && (() => actions.dismiss(m))}
+      onUndo={delivery && (() => actions.undo(m))}
       onReply={m.actionable ? () => actions.reply(m) : undefined}
       onVote={m.poll && m.actionable ? (options) => actions.vote(m, options) : undefined}
       onMenu={delivery ? undefined : () => actions.menu(m)}

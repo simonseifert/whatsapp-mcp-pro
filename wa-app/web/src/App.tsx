@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { apiFetch } from './api'
+import { releaseAll } from './outbox'
 import { AppShell } from './screens/AppShell'
 import { Login } from './screens/Login'
 
@@ -19,6 +20,7 @@ export default function App() {
   }, [refresh])
 
   async function logout(everywhere: boolean) {
+    await releaseAll() // a message still waiting for its Undo needs the session
     await apiFetch(everywhere ? '/api/auth/logout-all' : '/api/auth/logout', { method: 'POST' })
     await refresh()
   }

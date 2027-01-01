@@ -36,6 +36,7 @@ import {
   retry,
   sendFile,
   sendText,
+  undoSend,
   useOutbox,
   withReactions,
 } from '../outbox'
@@ -117,6 +118,10 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
     setReplyToState(m)
     setReplyChat(null)
   }, [])
+  const replyNow = useRef(replyTo) // replyTo, readable from the bubble actions, which never change
+  useEffect(() => {
+    replyNow.current = replyTo
+  }, [replyTo])
   const privateReply = params.get('reply') && params.get('from') ? { id: params.get('reply')!, from: params.get('from')! } : null
   const [menuId, setMenuId] = useState<string | null>(null)
   // Message actions: the message being edited, the one about to be deleted for everyone, the ones being forwarded,
@@ -152,7 +157,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
   // Opening a chat marks it read, so what was new is remembered from the first load.
   const [unreadAtOpen, setUnreadAtOpen] = useState<number | null>(null)
   if (unreadAtOpen === null && detail) setUnreadAtOpen(detail.chat.unread)
-  const [attached, setAttached] = useState<File | null>(null)
+  const [attached, setAttached] = useState<{ file: File; caption?: string } | null>(null)
   const [searching, setSearching] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
   const flashTimer = useRef<number | undefined>(undefined)
@@ -230,6 +235,24 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
       dismiss: (m) => {
         const key = keyOf(m)
         if (key) dismiss(jid, key)
+      },
+      undo: (m) => {
+        const key = keyOf(m)
+        const p = key ? undoSend(jid, key) : null
+        if (!p || p.upload?.kind === 'voice') return // already on its way, or a recording: it is just gone
+        if (p.replyTo && !replyNow.current) {
+          setReplyTo(viewFromQuote(p.replyTo, chatJid))
+          setReplyChat(p.replyChat ?? null)
+        }
+        if (p.upload) {
+          setAttached({ file: p.upload.file, caption: p.text })
+          return
+        }
+        if (p.draftId != null && usedNow.current === null) {
+          usedNow.current = p.draftId
+          setUsedDraft(p.draftId)
+        }
+        composer.current?.restore(p.text)
       },
       reply: setReplyTo,
       menu: (m) => setMenuId(m.id),
@@ -530,7 +553,8 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
       )}
       {attached && (
         <AttachSheet
-          file={attached}
+          file={attached.file}
+          caption={attached.caption}
           replyTo={replyTo ? quoteOf(replyTo) : null}
           onSend={sendAttachment}
           onClose={() => setAttached(null)}
@@ -773,7 +797,7 @@ export function Chat({ jid, active = true, backTo = '/' }: { jid: string; active
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           onSend={send}
-          onAttach={setAttached}
+          onAttach={(file) => setAttached({ file })}
           onVoice={(file) => sendAttachment(file, '', replyTo ? quoteOf(replyTo) : null, 'voice')}
           onTextChange={(t) => {
             if (t.trim() !== '') return
