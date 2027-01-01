@@ -79,11 +79,16 @@ def group_info(jid: str) -> dict:
     return response.json()["data"]
 
 
-def mark_messages_read(chat_jid: str, message_ids: list[str], sender_jid: str | None = None) -> dict:
-    """Send read receipts through the bridge (blocking HTTP: call from a worker thread). Others see blue ticks."""
+def mark_messages_read(
+    chat_jid: str, message_ids: list[str], sender_jid: str | None = None, quiet: bool = False
+) -> dict:
+    """Send read receipts through the bridge (blocking HTTP: call from a worker thread). Others see blue ticks, unless
+    `quiet`: then only our own devices learn of it."""
     import whatsapp
 
-    return whatsapp.mark_messages_read(chat_jid, message_ids, sender_jid=sender_jid)
+    return whatsapp.mark_messages_read(
+        chat_jid, message_ids, sender_jid=sender_jid, receipt_type="read-self" if quiet else None
+    )
 
 
 def send_message(

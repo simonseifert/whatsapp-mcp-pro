@@ -33,6 +33,7 @@ type fakeSender struct {
 	admin      bool              // what OwnGroupAdmin answers
 	deletes    []string          // sender_jid of each DeleteMessage call
 	reads      []string          // chat_jid of each MarkMessagesRead call
+	quiet      []string          // chat_jid of each MarkMessagesReadQuietly call
 	played     []string          // chat_jid of each MarkMessagesPlayed call
 	readErr    error             // what MarkMessagesRead answers
 	normalized map[string]string // NormalizeChat mappings
@@ -108,6 +109,13 @@ func (f *fakeSender) MarkMessagesRead(chatJID string, _ []string, _ string) erro
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads = append(f.reads, chatJID)
+	return f.readErr
+}
+
+func (f *fakeSender) MarkMessagesReadQuietly(chatJID string, _ []string, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.quiet = append(f.quiet, chatJID)
 	return f.readErr
 }
 

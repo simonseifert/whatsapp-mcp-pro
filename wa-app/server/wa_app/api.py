@@ -681,6 +681,15 @@ def routes(
         live.current_hub().publish("chat", {"chat": asdict(result.chat)})
         return JSONResponse({"unread": result.chat.unread, "receipts_sent": result.receipts_sent})
 
+    async def reading(request: Request) -> Response:
+        if request.method == "PUT":
+            body = await body_of(request)
+            quiet = body.get("quiet") if isinstance(body, dict) else None
+            if not isinstance(quiet, bool):
+                return _error(422, "'quiet' must be true or false")
+            await run_in_threadpool(sending.set_quiet_read, conn, quiet)
+        return JSONResponse({"quiet": await run_in_threadpool(sending.quiet_read, conn)})
+
     async def outward(request: Request, work) -> Response:  # noqa: ANN001
         body = await body_of(request)
         try:
@@ -1146,6 +1155,7 @@ def routes(
         Route("/api/chats/{jid}/info", chat_info, methods=["GET"]),
         Route("/api/chats/{jid}/no-reply", chat_no_reply, methods=["POST"]),
         Route("/api/chats/{jid}/read", chat_read, methods=["POST"]),
+        Route("/api/reading", reading, methods=["GET", "PUT"]),
         Route("/api/chats/{jid}/send", chat_send, methods=["POST"]),
         Route("/api/chats/{jid}/media", chat_media, methods=["POST"]),
         Route("/api/chats/{jid}/react", chat_react, methods=["POST"]),

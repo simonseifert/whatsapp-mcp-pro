@@ -4,8 +4,10 @@ import {
   deleteBackend,
   fetchBackends,
   fetchDraftContext,
+  fetchQuietRead,
   saveBackend,
   saveDraftContext,
+  saveQuietRead,
   setDefaultBackend,
   testBackend,
 } from '../api'
@@ -492,6 +494,57 @@ function LookPicker({ kind }: { kind: LookKind }) {
   )
 }
 
+function QuietReadSection() {
+  const [on, setOn] = useState<boolean | null>(null) // null: not known yet, so it cannot be changed
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    fetchQuietRead()
+      .then((quiet) => live && setOn(quiet ?? null))
+      .catch(() => live && setError("Couldn't load this setting"))
+    return () => {
+      live = false
+    }
+  }, [])
+  // Not shown as on before the server has it: until then, opening a chat still sends blue ticks.
+  async function change(quiet: boolean) {
+    setBusy(true)
+    setError(null)
+    try {
+      setOn(await saveQuietRead(quiet))
+    } catch {
+      setError("Couldn't save, nothing changed")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="settings-group">
+      <label className="sheet-row">
+        <span>Read without blue ticks</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Read without blue ticks"
+          checked={on === true}
+          disabled={on === null || busy}
+          onChange={(e) => void change(e.target.checked)}
+        />
+      </label>
+      <p className="settings-about">
+        People don&apos;t see that you read their messages in wa-app, and your phone still shows them as read. You keep
+        seeing their ticks. Applies on all your devices with wa-app.
+      </p>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function UndoSendSection() {
   const [on, setOn] = useState(readUndoSend)
   return (
@@ -554,6 +607,7 @@ export function Settings({ onLogout }: { onLogout: (everywhere: boolean) => void
             Lists
           </button>
         </div>
+        <QuietReadSection />
         <UndoSendSection />
         <QuickRepliesSection />
         <fieldset className="settings-group">

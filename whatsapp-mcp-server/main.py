@@ -866,13 +866,14 @@ def mark_read(
     sender_jid: str | None = None,
     receipt_type: str | None = None,
 ) -> dict[str, Any]:
-    """Mark WhatsApp messages as read (sends blue ticks).
+    """Mark WhatsApp messages as read (sends blue ticks unless receipt_type is "read-self").
 
     Args:
         chat_jid: The JID of the chat containing the messages
         message_ids: List of message IDs to mark as read
         sender_jid: Optional sender JID (required for group chats)
-        receipt_type: "read" (default) or "played" for voice messages that were listened to.
+        receipt_type: "read" (default), "read-self" (read on the user's own devices only, the sender sees no blue
+            ticks) or "played" for voice messages that were listened to.
             "played" turns the sender's microphone icon blue and also sends the read receipt.
 
     Returns:

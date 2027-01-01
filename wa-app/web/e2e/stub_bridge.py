@@ -55,6 +55,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/__stub/delay":
             state["delay"] = float(body.get("seconds", 0))
             return self._json(200, {"ok": True})
+        if self.path == "/api/read":
+            state["log"].append({"path": self.path, **body})
+            return self._json(200, {"success": True, "message": "ok"})
         if self.path not in ("/api/send", "/api/reaction", "/api/poll/vote", "/api/poll/create"):
             return self._json(404, {"error": "not found"})
         state["log"].append({"path": self.path, **body})

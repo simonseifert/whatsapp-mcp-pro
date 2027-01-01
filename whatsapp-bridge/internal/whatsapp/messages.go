@@ -969,6 +969,13 @@ func (c *Client) MarkMessagesRead(chatJID string, messageIDs []string, senderJID
 	return c.markMessages(chatJID, messageIDs, senderJID, types.ReceiptTypeRead)
 }
 
+// MarkMessagesReadQuietly marks messages as read on this account's own devices
+// only, with the receipt WhatsApp uses when read receipts are turned off: the
+// sender gets no blue ticks.
+func (c *Client) MarkMessagesReadQuietly(chatJID string, messageIDs []string, senderJID string) error {
+	return c.markMessages(chatJID, messageIDs, senderJID, types.ReceiptTypeReadSelf)
+}
+
 // MarkMessagesPlayed marks voice messages (PTT) as played, which turns the
 // microphone icon blue on the sender's side. WhatsApp expects a read receipt
 // before the played receipt, so both are sent in order.
@@ -1000,7 +1007,10 @@ func (c *Client) markMessages(chatJID string, messageIDs []string, senderJID str
 		return fmt.Errorf("invalid chat JID: %v", err)
 	}
 
-	c.GoOnlineBriefly()
+	// "Online" right after a message arrived tells the sender as much as a tick.
+	if receiptType != types.ReceiptTypeReadSelf {
+		c.GoOnlineBriefly()
+	}
 
 	ids := make([]types.MessageID, len(messageIDs))
 	for i, id := range messageIDs {

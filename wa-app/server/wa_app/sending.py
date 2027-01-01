@@ -4,7 +4,8 @@ A send never reports success unless the bridge did. Bridge failures are mapped f
 (http_status / code / retryable) to fixed copy, never by matching English error text where a code exists.
 
 A read receipt is visible to the other person (blue ticks), so only messages that are actually unread by our own
-marker get one: incoming, not system, not deleted, never an `import-` id, at most RECEIPT_BATCH ids per call.
+marker get one: incoming, not system, not deleted, never an `import-` id, at most RECEIPT_BATCH ids per call. With
+quiet reading on they go to our own devices only. A bridge too old for that refuses them: never blue ticks instead.
 """
 
 import logging
@@ -128,11 +129,30 @@ def _claim(ro: sqlite3.Connection, appconn: sqlite3.Connection, jid: str, up_to:
         return _batches(rows)
 
 
-def _send(batches: list[Batch]) -> int:
+_QUIET_KEY = "quiet_read"
+
+
+def quiet_read(appconn: sqlite3.Connection) -> bool:
+    """Reading sends no blue ticks. For the whole app, not per device: the server sends the receipts."""
+    with appdb.db_lock:
+        row = appconn.execute("SELECT value FROM meta WHERE key = ?", (_QUIET_KEY,)).fetchone()
+    return row is not None and row[0] == "1"
+
+
+def set_quiet_read(appconn: sqlite3.Connection, on: bool) -> None:
+    with appdb.db_lock:
+        appconn.execute(
+            "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (_QUIET_KEY, "1" if on else "0"),
+        )
+        appconn.commit()
+
+
+def _send(batches: list[Batch], quiet: bool) -> int:
     sent = 0
     for chat, sender, ids in batches:
         try:
-            result = mcp_lib.mark_messages_read(chat, ids, sender)
+            result = mcp_lib.mark_messages_read(chat, ids, sender, quiet=quiet)
         except Exception:
             logger.exception("read receipts for %s failed", log_safe(chat))
             continue
@@ -147,10 +167,11 @@ def mark_read(settings: Settings, appconn: sqlite3.Connection, jid: str, up_to: 
     """Blocking: mark the chat read in the app up to `up_to` (the newest message the client showed), tell the bridge, return the chat as the list now shows it."""
     ro = store.open_ro(settings)
     try:
+        quiet = quiet_read(appconn)
         batches = _claim(ro, appconn, jid, up_to)
         if batches is None:
             return ReadResult(None, found=False)
-        sent = _send(batches)
+        sent = _send(batches, quiet)
         with appdb.db_lock:
             return ReadResult(store.get_chat(ro, appconn, jid), sent)
     finally:

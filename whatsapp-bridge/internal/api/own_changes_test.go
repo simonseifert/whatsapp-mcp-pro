@@ -192,6 +192,15 @@ func TestMarkReadRecordsLastReadAt(t *testing.T) {
 	if rec := post(t, s.handleMarkRead, map[string]any{"chat_jid": other, "message_ids": []string{"3EB0B"}, "receipt_type": "played"}, nil); rec.Code != http.StatusOK || len(f.played) != 1 {
 		t.Fatalf("played: %d %s (played calls %v)", rec.Code, rec.Body, f.played)
 	}
+	// A quiet read is a chat read for us, and never sends the blue tick kind.
+	const quiet = "4915100000002@s.whatsapp.net"
+	blue := len(f.reads)
+	if rec := post(t, s.handleMarkRead, map[string]any{"chat_jid": quiet, "message_ids": []string{"3EB0D"}, "receipt_type": "read-self"}, nil); rec.Code != http.StatusOK || len(f.quiet) != 1 || len(f.reads) != blue {
+		t.Fatalf("read-self: %d %s (quiet %v, reads %v)", rec.Code, rec.Body, f.quiet, f.reads)
+	}
+	if st, _ := s.messageStore.GetChatState(quiet); st.LastReadAt == nil {
+		t.Error("a quiet read did not record last_read_at")
+	}
 	f.readErr = errors.New("not connected")
 	if rec := post(t, s.handleMarkRead, map[string]any{"chat_jid": other, "message_ids": []string{"3EB0C"}}, nil); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("failing read: %d", rec.Code)

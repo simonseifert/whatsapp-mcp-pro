@@ -2280,7 +2280,8 @@ def mark_messages_read(
         chat_jid: The JID of the chat containing the messages
         message_ids: List of message IDs to mark as read
         sender_jid: Optional sender JID (required for group chats)
-        receipt_type: "read" (default) or "played" for voice messages that were listened to
+        receipt_type: "read" (default), "read-self" (read on our own devices, no blue ticks) or "played" for voice
+            messages that were listened to
 
     Returns:
         Structured dict with success, chat_jid, message_ids, count, error

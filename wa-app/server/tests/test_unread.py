@@ -53,8 +53,11 @@ def app_read(settings: Settings, jid: str, minutes_ago: float) -> None:
 def receipts(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple[str, list[str], str | None]] = []
     answer: dict = {"success": True}
+    kinds: list[bool] = []
+    monkeypatch.setattr(mcp_lib, "receipt_kinds", kinds, raising=False)
 
-    def fake(chat_jid: str, message_ids: list[str], sender_jid: str | None = None) -> dict:
+    def fake(chat_jid: str, message_ids: list[str], sender_jid: str | None = None, quiet: bool = False) -> dict:
+        kinds.append(quiet)
         calls.append((chat_jid, list(message_ids), sender_jid))
         return dict(answer)
 
@@ -354,3 +357,43 @@ def test_read_stops_at_up_to(logged_in: TestClient, settings: Settings, receipts
     assert response.json()["unread"] == 2
     chats = logged_in.get("/api/chats").json()["chats"]
     assert next(c for c in chats if c["jid"] == fx.ANA)["unread"] == 2
+
+
+def test_quiet_reading_sends_no_blue_ticks(logged_in: TestClient, receipts) -> None:
+    calls, _ = receipts
+    kinds = mcp_lib.receipt_kinds  # type: ignore[attr-defined]  # set by the fixture
+    assert logged_in.get("/api/reading").json() == {"quiet": False}
+    assert logged_in.put("/api/reading", json={"quiet": True}).json() == {"quiet": True}
+    assert logged_in.get("/api/reading").json() == {"quiet": True}
+    assert read(logged_in, f"/api/chats/{fx.ANA}/read").json()["unread"] == 0
+    assert len(calls) == 1 and kinds == [True]  # the phone still learns that the chat is read
+
+
+def test_blue_ticks_by_default_and_after_switching_back(logged_in: TestClient, receipts) -> None:
+    kinds = mcp_lib.receipt_kinds  # type: ignore[attr-defined]
+    logged_in.put("/api/reading", json={"quiet": True})
+    assert logged_in.put("/api/reading", json={"quiet": False}).json() == {"quiet": False}
+    read(logged_in, f"/api/chats/{fx.ANA}/read")
+    assert kinds == [False]
+
+
+@pytest.mark.parametrize("body", [{}, {"quiet": 1}, {"quiet": "true"}, {"quiet": None}, [True]])
+def test_a_bad_quiet_value_changes_nothing(logged_in: TestClient, body: object) -> None:
+    logged_in.put("/api/reading", json={"quiet": True})
+    assert logged_in.put("/api/reading", json=body).status_code == 422
+    assert logged_in.get("/api/reading").json() == {"quiet": True}
+
+
+def test_the_bridge_is_asked_for_a_receipt_to_our_own_devices(monkeypatch: pytest.MonkeyPatch) -> None:
+    import whatsapp
+
+    sent: list[str | None] = []
+
+    def fake(chat_jid, message_ids, sender_jid=None, receipt_type=None):  # noqa: ANN001, ANN202
+        sent.append(receipt_type)
+        return {"success": True}
+
+    monkeypatch.setattr(whatsapp, "mark_messages_read", fake)
+    mcp_lib.mark_messages_read(fx.ANA, ["A"], quiet=True)
+    mcp_lib.mark_messages_read(fx.ANA, ["A"])
+    assert sent == ["read-self", None]
